@@ -1,0 +1,116 @@
+name: Build Android APK (SMPN 292)
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "URL Backend Vercel Anda (contoh: https://absensi-smpn292-api.vercel.app/api)"
+        required: false
+        default: ""
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "app/**"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build_apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Flutter SDK 3.27.4
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.27.4"
+          channel: stable
+          cache: true
+
+      - name: Generate Android project & patch permissions
+        run: |
+          if [ ! -d "android" ]; then
+            flutter create . --platforms=android --org id.sch.smpn292 --project-name absensi_smpn292
+          fi
+          python3 - <<'EOF'
+          import os, re
+
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
+              xml = f.read()
+
+          perms = [
+              "android.permission.INTERNET",
+              "android.permission.ACCESS_FINE_LOCATION",
+              "android.permission.ACCESS_COARSE_LOCATION",
+              "android.permission.CAMERA",
+          ]
+          inject = ""
+          for p in perms:
+              if p not in xml:
+                  inject += f'    <uses-permission android:name="{p}"/>\n'
+
+          if inject:
+              xml = xml.replace("<application", inject + "<application", 1)
+
+          xml = re.sub(r'android:label="[^"]*"', 'android:label="Absensi SMPN 292"', xml, count=1)
+          with open(manifest_path, "w", encoding="utf-8") as f:
+              f.write(xml)
+
+          for gradle_path in ["android/app/build.gradle", "android/app/build.gradle.kts"]:
+              if os.path.exists(gradle_path):
+                  with open(gradle_path, "r", encoding="utf-8") as f:
+                      g = f.read()
+                  g = re.sub(r'minSdkVersion\s+\d+', 'minSdkVersion 21', g)
+                  g = re.sub(r'minSdk\s*=\s*\d+', 'minSdk = 21', g)
+                  with open(gradle_path, "w", encoding="utf-8") as f:
+                      f.write(g)
+          EOF
+
+      - name: Install dependencies & static check
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+
+      - name: Build Android APK (Release)
+        env:
+          INPUT_API_URL: ${{ inputs.api_base_url }}
+          VAR_API_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          EFFECTIVE_API_URL="${INPUT_API_URL:-${VAR_API_URL:-http://10.0.2.2:3000/api}}"
+          echo "Building APK with API_BASE_URL=$EFFECTIVE_API_URL"
+          flutter build apk --release --dart-define=API_BASE_URL="$EFFECTIVE_API_URL"
+          cp build/app/outputs/flutter-apk/app-release.apk absensi-smpn292.apk
+
+      - name: Upload APK ke GitHub Actions Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: absensi-smpn292-apk
+          path: app/absensi-smpn292.apk
+          retention-days: 90
+
+      - name: Publish APK ke GitHub Releases (Siap Download)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0-prototype
+          name: "Absensi SMP Negeri 292 — Prototype Android APK"
+          body: |
+            File APK siap install di HP Android tanpa perlu install Android Studio atau Flutter.
+            Endpoint API yang tertanam: `${{ inputs.api_base_url || vars.API_BASE_URL || 'default' }}`
+          files: app/absensi-smpn292.apk
+          make_latest: true

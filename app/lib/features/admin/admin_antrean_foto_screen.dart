@@ -1,0 +1,56 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/auth/auth_provider.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/smpn_widgets.dart';
+import '../wali_kelas/verifikasi_foto_screen.dart';
+
+class AdminAntreanFotoScreen extends ConsumerWidget {
+  const AdminAntreanFotoScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(authProvider).user;
+    final kelasLabel = user?.adminKelasNama.isNotEmpty == true
+        ? user!.adminKelasNama.join(', ')
+        : 'Belum ada penugasan kelas';
+    final width = MediaQuery.sizeOf(context).width;
+
+    if (width >= 900) {
+      return DesktopSidebarShell(
+        roleHeader: 'Ruang admin verifikator',
+        userName: user?.nama ?? 'Admin Verifikasi',
+        menuLabels: const ['Antrean foto'],
+        activeIndex: 0,
+        onSelect: (_) {},
+        onLogout: () => ref.read(authProvider.notifier).logout(),
+        body: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: VerifikasiFotoScreen(
+                headerTitle: 'Pengajuan foto',
+                headerSubtitle: 'Penugasan Kelas: $kelasLabel',
+                showBottomLogout: false,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return MobileFrameWrapper(
+      child: Scaffold(
+        backgroundColor: AppTheme.pageBg,
+        body: SafeArea(
+          child: VerifikasiFotoScreen(
+            headerTitle: 'Pengajuan foto',
+            headerSubtitle: 'Admin • $kelasLabel',
+            showBottomLogout: true,
+          ),
+        ),
+      ),
+    );
+  }
+}

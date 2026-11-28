@@ -1,0 +1,342 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// 9 Enumerasi SKPL Bab 7.3
+enum StatusAbsensi {
+  BELUM_ABSEN
+  HADIR
+  TELAT
+  SAKIT
+  IZIN
+  ALPA
+}
+
+enum SumberStatus {
+  ABSEN_SISWA
+  OTOMATIS_SERVER
+  PENGAJUAN_DISETUJUI
+  DICATAT_WALI_KELAS
+  FOTO_DISETUJUI
+}
+
+enum StatusPengajuan {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum JenisPengajuan {
+  SAKIT
+  IZIN
+}
+
+enum JenisBukti {
+  SURAT_DOKTER
+  SURAT_ORTU_WALI
+  PEMBERITAHUAN_TERTULIS
+}
+
+enum JenisKendala {
+  HP_RUSAK
+  TIDAK_PUNYA_HP
+  TIDAK_ADA_KUOTA
+  LAINNYA
+}
+
+enum StatusKendala {
+  BARU
+  DITINDAKLANJUTI
+  DITOLAK
+}
+
+enum Role {
+  SISWA
+  WALI_KELAS
+  ADMIN
+  KEPALA_SEKOLAH
+  WAKIL_KEPALA_SEKOLAH
+  OPERATOR
+}
+
+enum MetodeAbsensi {
+  GPS
+  FOTO_ALTERNATIF
+  PENCATATAN_PENGGANTI
+}
+
+model Pengguna {
+  id           Int      @id @default(autoincrement())
+  nama         String
+  username     String   @unique
+  passwordHash String   @map("password_hash")
+  role         Role
+  fcmToken     String?  @map("fcm_token")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  waliKelas              WaliKelas?
+  siswa                  Siswa?
+  adminPenugasan         AdminPenugasanKelas[]
+  pengajuanDiperiksa     Pengajuan[]           @relation("PengajuanPemeriksa")
+  pengajuanFotoDiperiksa PengajuanFoto[]       @relation("FotoPemeriksa")
+  laporanDilaporkan      LaporanKendala[]      @relation("KendalaPelapor")
+  notifikasi             Notifikasi[]
+  auditLog               AuditLog[]
+
+  @@map("pengguna")
+}
+
+model WaliKelas {
+  id         Int      @id @default(autoincrement())
+  penggunaId Int      @unique @map("pengguna_id")
+  nip        String   @unique
+  pengguna   Pengguna @relation(fields: [penggunaId], references: [id], onDelete: Cascade)
+
+  kelas            Kelas?
+  laporanDitangani LaporanKendala[]
+
+  @@map("wali_kelas")
+}
+
+model Kelas {
+  id          Int        @id @default(autoincrement())
+  namaKelas   String     @unique @map("nama_kelas")
+  waliKelasId Int?       @unique @map("wali_kelas_id")
+  waliKelas   WaliKelas? @relation(fields: [waliKelasId], references: [id], onDelete: SetNull)
+
+  siswa          Siswa[]
+  adminPenugasan AdminPenugasanKelas[]
+
+  @@map("kelas")
+}
+
+model AdminPenugasanKelas {
+  id              Int      @id @default(autoincrement())
+  adminPenggunaId Int      @map("admin_pengguna_id")
+  kelasId         Int      @map("kelas_id")
+  admin           Pengguna @relation(fields: [adminPenggunaId], references: [id], onDelete: Cascade)
+  kelas           Kelas    @relation(fields: [kelasId], references: [id], onDelete: Cascade)
+
+  @@unique([adminPenggunaId, kelasId])
+  @@map("admin_penugasan_kelas")
+}
+
+model Siswa {
+  id            Int       @id @default(autoincrement())
+  penggunaId    Int       @unique @map("pengguna_id")
+  nis           String    @unique
+  kelasId       Int       @map("kelas_id")
+  deviceId      String?   @map("device_id")
+  deviceBoundAt DateTime? @map("device_bound_at")
+
+  pengguna       Pengguna         @relation(fields: [penggunaId], references: [id], onDelete: Cascade)
+  kelas          Kelas            @relation(fields: [kelasId], references: [id])
+  absensi        Absensi[]
+  pengajuan      Pengajuan[]
+  pengajuanFoto  PengajuanFoto[]
+  laporanKendala LaporanKendala[]
+
+  @@index([kelasId])
+  @@map("siswa")
+}
+
+model Absensi {
+  id               Int            @id @default(autoincrement())
+  siswaId          Int            @map("siswa_id")
+  tanggal          DateTime       @db.Date
+  jamAbsen         DateTime?      @map("jam_absen")
+  status           StatusAbsensi  @default(BELUM_ABSEN)
+  sumberStatus     SumberStatus?  @map("sumber_status")
+  metode           MetodeAbsensi?
+  lokasiValid      Boolean?       @map("lokasi_valid")
+  jarakMeter       Float?         @map("jarak_meter")
+  alasanPengganti  String?        @map("alasan_pengganti")
+  kunciPermintaan  String?        @unique @map("kunci_permintaan")
+  laporanKendalaId Int?           @unique @map("laporan_kendala_id")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  siswa          Siswa           @relation(fields: [siswaId], references: [id], onDelete: Cascade)
+  laporanKendala LaporanKendala? @relation(fields: [laporanKendalaId], references: [id], onDelete: SetNull)
+  lokasiGps      LokasiGPS?
+  pengajuanFoto  PengajuanFoto[]
+  pengajuan      Pengajuan[]
+
+  @@unique([siswaId, tanggal])
+  @@index([tanggal, status])
+  @@map("absensi")
+}
+
+model LokasiGPS {
+  id               Int      @id @default(autoincrement())
+  absensiId        Int?     @unique @map("absensi_id")
+  laporanKendalaId Int?     @unique @map("laporan_kendala_id")
+  latitude         Float
+  longitude        Float
+  akurasi          Float
+  isMocked         Boolean  @default(false) @map("is_mocked")
+  waktuCatat       DateTime @default(now()) @map("waktu_catat")
+
+  absensi        Absensi?        @relation(fields: [absensiId], references: [id], onDelete: SetNull)
+  laporanKendala LaporanKendala? @relation(fields: [laporanKendalaId], references: [id], onDelete: SetNull)
+
+  @@index([waktuCatat])
+  @@map("lokasi_gps")
+}
+
+model PengajuanFoto {
+  id                Int             @id @default(autoincrement())
+  siswaId           Int             @map("siswa_id")
+  absensiId         Int             @map("absensi_id")
+  fotoPath          String          @map("foto_path")
+  alasan            String
+  waktuPengajuan    DateTime        @map("waktu_pengajuan")
+  status            StatusPengajuan @default(PENDING)
+  pemeriksaId       Int?            @map("pemeriksa_id")
+  waktuKeputusan    DateTime?       @map("waktu_keputusan")
+  catatanKeputusan  String?         @map("catatan_keputusan")
+  kunciPermintaan   String          @unique @map("kunci_permintaan")
+  latitudeOpsional  Float?          @map("latitude_opsional")
+  longitudeOpsional Float?          @map("longitude_opsional")
+  akurasiOpsional   Float?          @map("akurasi_opsional")
+  createdAt         DateTime        @default(now()) @map("created_at")
+
+  siswa     Siswa     @relation(fields: [siswaId], references: [id], onDelete: Cascade)
+  absensi   Absensi   @relation(fields: [absensiId], references: [id], onDelete: Cascade)
+  pemeriksa Pengguna? @relation("FotoPemeriksa", fields: [pemeriksaId], references: [id], onDelete: SetNull)
+
+  @@index([absensiId, status])
+  @@index([siswaId, waktuPengajuan])
+  @@map("pengajuan_foto")
+}
+
+model Pengajuan {
+  id               Int             @id @default(autoincrement())
+  siswaId          Int             @map("siswa_id")
+  absensiId        Int             @map("absensi_id")
+  jenis            JenisPengajuan
+  tanggal          DateTime        @db.Date
+  alasan           String
+  status           StatusPengajuan @default(PENDING)
+  waktuPengajuan   DateTime        @map("waktu_pengajuan")
+  pemeriksaId      Int?            @map("pemeriksa_id")
+  waktuKeputusan   DateTime?       @map("waktu_keputusan")
+  catatanKeputusan String?         @map("catatan_keputusan")
+  createdAt        DateTime        @default(now()) @map("created_at")
+
+  siswa     Siswa      @relation(fields: [siswaId], references: [id], onDelete: Cascade)
+  absensi   Absensi    @relation(fields: [absensiId], references: [id], onDelete: Cascade)
+  pemeriksa Pengguna?  @relation("PengajuanPemeriksa", fields: [pemeriksaId], references: [id], onDelete: SetNull)
+  lampiran  Lampiran[]
+
+  @@index([absensiId, status])
+  @@index([tanggal, status])
+  @@map("pengajuan")
+}
+
+model Lampiran {
+  id          Int        @id @default(autoincrement())
+  pengajuanId Int        @map("pengajuan_id")
+  jenisBukti  JenisBukti @map("jenis_bukti")
+  namaFile    String     @map("nama_file")
+  path        String
+
+  pengajuan Pengajuan @relation(fields: [pengajuanId], references: [id], onDelete: Cascade)
+
+  @@map("lampiran")
+}
+
+model LaporanKendala {
+  id                 Int           @id @default(autoincrement())
+  siswaId            Int           @map("siswa_id")
+  pelaporId          Int           @map("pelapor_id")
+  waliKelasId        Int?          @map("wali_kelas_id")
+  tanggal            DateTime      @db.Date
+  jenisKendala       JenisKendala  @map("jenis_kendala")
+  keterangan         String
+  waktuLapor         DateTime      @map("waktu_lapor")
+  pesanError         String?       @map("pesan_error")
+  status             StatusKendala @default(BARU)
+  catatanTindakLanjut String?      @map("catatan_tindak_lanjut")
+  waktuTindakLanjut  DateTime?     @map("waktu_tindak_lanjut")
+
+  siswa            Siswa      @relation(fields: [siswaId], references: [id], onDelete: Cascade)
+  pelapor          Pengguna   @relation("KendalaPelapor", fields: [pelaporId], references: [id])
+  waliKelas        WaliKelas? @relation(fields: [waliKelasId], references: [id], onDelete: SetNull)
+  lokasiGps        LokasiGPS?
+  absensiPengganti Absensi?
+
+  @@index([siswaId, tanggal, status])
+  @@map("laporan_kendala")
+}
+
+model Notifikasi {
+  id            Int      @id @default(autoincrement())
+  penggunaId    Int      @map("pengguna_id")
+  jenis         String
+  pesan         String
+  referensiTipe String?  @map("referensi_tipe")
+  referensiId   Int?     @map("referensi_id")
+  waktu         DateTime @default(now())
+  dibaca        Boolean  @default(false)
+
+  pengguna Pengguna @relation(fields: [penggunaId], references: [id], onDelete: Cascade)
+
+  @@index([penggunaId, dibaca, waktu])
+  @@map("notifikasi")
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  pelakuId  Int      @map("pelaku_id")
+  aksi      String
+  entitas   String
+  idEntitas Int      @map("id_entitas")
+  nilaiLama Json?    @map("nilai_lama")
+  nilaiBaru Json?    @map("nilai_baru")
+  alasan    String
+  waktu     DateTime @default(now())
+
+  pelaku Pengguna @relation(fields: [pelakuId], references: [id])
+
+  @@index([entitas, idEntitas])
+  @@index([waktu])
+  @@map("audit_log")
+}
+
+model KonfigurasiSekolah {
+  id               Int      @id @default(1)
+  namaSekolah      String   @default("SMPN 292 Jakarta Barat") @map("nama_sekolah")
+  latSekolah       Float    @map("lat_sekolah")
+  lngSekolah       Float    @map("lng_sekolah")
+  radiusMeter      Int      @default(70) @map("radius_meter")
+  batasHadir       String   @default("06:30:00") @map("batas_hadir")
+  batasAlpa        String   @default("07:00:00") @map("batas_alpa")
+  batasPengajuan   String   @default("07:30:00") @map("batas_pengajuan")
+  ambangAkurasiGPS Float    @default(50) @map("ambang_akurasi_gps")
+  retensiGPSBulan  Int      @default(1) @map("retensi_gps_bulan")
+  retensiFotoBulan Int      @default(3) @map("retensi_foto_bulan")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  hariLibur HariLibur[]
+
+  @@map("konfigurasi_sekolah")
+}
+
+model HariLibur {
+  id            Int                @id @default(autoincrement())
+  konfigurasiId Int                @default(1) @map("konfigurasi_id")
+  tanggal       DateTime           @unique @db.Date
+  keterangan    String
+  konfigurasi   KonfigurasiSekolah @relation(fields: [konfigurasiId], references: [id], onDelete: Cascade)
+
+  @@map("hari_libur")
+}
