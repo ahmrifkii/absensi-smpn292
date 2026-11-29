@@ -1,0 +1,196 @@
+name: Build Android APK (SMPN 292)
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "URL Backend Vercel Anda (contoh: https://absensi-smpn292-api.vercel.app/api)"
+        required: false
+        default: ""
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "app/**"
+      - "scripts/patch_android_signing.py"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build_apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Flutter SDK 3.27.4
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.27.4"
+          channel: stable
+          cache: true
+
+      - name: Generate Android project & patch permissions
+        run: |
+          if [ ! -d "android" ]; then
+            flutter create . --platforms=android --org id.sch.smpn292 --project-name absensi_smpn292
+          fi
+          python3 - <<'EOF'
+          import os, re
+
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
+              xml = f.read()
+
+          perms = [
+              "android.permission.INTERNET",
+              "android.permission.ACCESS_FINE_LOCATION",
+              "android.permission.ACCESS_COARSE_LOCATION",
+              "android.permission.CAMERA",
+          ]
+          inject = ""
+          for p in perms:
+              if p not in xml:
+                  inject += f'    <uses-permission android:name="{p}"/>\n'
+
+          if inject:
+              xml = xml.replace("<application", inject + "<application", 1)
+
+          if '<uses-feature android:name="android.hardware.location.gps"' not in xml:
+              xml = xml.replace(
+                  "<application",
+                  '    <uses-feature android:name="android.hardware.location.gps" android:required="false"/>\n<application',
+                  1,
+              )
+
+          if 'android:allowBackup=' in xml:
+              xml = re.sub(r'android:allowBackup="[^"]*"', 'android:allowBackup="false"', xml, count=1)
+          else:
+              xml = xml.replace("<application", '<application android:allowBackup="false"', 1)
+
+          xml = re.sub(r'android:label="[^"]*"', 'android:label="Absensi SMPN 292"', xml, count=1)
+          with open(manifest_path, "w", encoding="utf-8") as f:
+              f.write(xml)
+
+          for gradle_path in ["android/app/build.gradle", "android/app/build.gradle.kts"]:
+              if os.path.exists(gradle_path):
+                  with open(gradle_path, "r", encoding="utf-8") as f:
+                      g = f.read()
+                  g = re.sub(r'minSdkVersion\s+\d+', 'minSdkVersion 21', g)
+                  g = re.sub(r'minSdk\s*=\s*\d+', 'minSdk = 21', g)
+                  with open(gradle_path, "w", encoding="utf-8") as f:
+                      f.write(g)
+          EOF
+
+      - name: Install dependencies, static check & widget test
+        run: |
+          if [ -f "test/widget_test.dart" ] && grep -q "MyApp" test/widget_test.dart; then
+            echo "::error::test/widget_test.dart masih mereferensikan MyApp bawaan template. Gunakan AbsensiApp."
+            exit 1
+          fi
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+
+      - name: Validasi URL API (wajib HTTPS & host publik /api)
+        env:
+          INPUT_API_URL: ${{ inputs.api_base_url }}
+          VAR_API_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          EFFECTIVE_API_URL="${INPUT_API_URL:-$VAR_API_URL}"
+          python3 - <<'EOF' "$EFFECTIVE_API_URL"
+          import sys
+          from urllib.parse import urlparse
+
+          raw = (sys.argv[1] if len(sys.argv) > 1 else "").strip()
+          u = urlparse(raw)
+          host = (u.hostname or "").lower()
+          forbidden_hosts = {"localhost", "127.0.0.1", "10.0.2.2", "0.0.0.0"}
+          if u.scheme != "https" or not host or host in forbidden_hosts or host.endswith(".local"):
+              print(f"::error::API_BASE_URL tidak valid untuk rilis produksi: {raw!r}. Wajib https:// dengan host publik.")
+              sys.exit(1)
+          if not u.path.rstrip("/").endswith("/api"):
+              print(f"::error::API_BASE_URL harus berakhiran /api (didapat path={u.path!r}).")
+              sys.exit(1)
+          print(f"API_BASE_URL OK: {raw}")
+          EOF
+          echo "EFFECTIVE_API_URL=$EFFECTIVE_API_URL" >> "$GITHUB_ENV"
+
+      - name: Siapkan keystore rilis (signing)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::GitHub Secrets keystore belum lengkap (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). APK bertanda tangan debug tidak boleh dirilis karena tidak bisa di-update di atas versi sebelumnya."
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Patch Gradle untuk signing rilis
+        run: python3 ../scripts/patch_android_signing.py
+
+      - name: Build Android APK (Release)
+        run: |
+          echo "Building APK dengan API_BASE_URL=$EFFECTIVE_API_URL (DEMO_MODE=false)"
+          flutter build apk --release \
+            --dart-define=API_BASE_URL="$EFFECTIVE_API_URL" \
+            --dart-define=DEMO_MODE=false
+          cp build/app/outputs/flutter-apk/app-release.apk absensi-smpn292.apk
+
+      - name: Verifikasi sertifikat signing APK (tolak kunci debug)
+        run: |
+          APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner tidak ditemukan di Android SDK."
+            exit 1
+          fi
+          CERT_OUT="$("$APKSIGNER" verify --print-certs absensi-smpn292.apk)"
+          echo "$CERT_OUT"
+          if echo "$CERT_OUT" | grep -qi "Android Debug"; then
+            echo "::error::APK masih bertanda tangan kunci Android Debug! Periksa konfigurasi signing."
+            exit 1
+          fi
+
+      - name: Baca versi aplikasi dari pubspec
+        id: ver
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK ke GitHub Actions Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: absensi-smpn292-apk
+          path: app/absensi-smpn292.apk
+          retention-days: 90
+
+      - name: Publish APK ke GitHub Releases (Siap Download)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: "Absensi SMP Negeri 292 — v${{ steps.ver.outputs.version }}"
+          body: |
+            File APK siap install di HP Android tanpa perlu install Android Studio atau Flutter.
+            Endpoint API yang tertanam: `${{ inputs.api_base_url || vars.API_BASE_URL }}`
+          files: app/absensi-smpn292.apk
+          make_latest: true

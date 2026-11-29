@@ -1,0 +1,54 @@
+name: Backup Database (terenkripsi)
+
+# PRASYARAT:
+#  - Repository HARUS PRIVAT (dump berisi data pribadi murid). Workflow menolak jalan di repo publik.
+#  - GitHub Secrets: BACKUP_DATABASE_URL (pakai URL "session pooler" port 5432 dari Supabase,
+#    yang kompatibel IPv4 untuk runner GitHub) dan BACKUP_PASSPHRASE (frasa sandi enkripsi, simpan
+#    juga di password manager: tanpa ini backup TIDAK bisa dibuka).
+#  - Supabase paket Free tidak menyediakan backup otomatis; ini pengganti minimumnya.
+
+on:
+  schedule:
+    - cron: "30 19 * * *" # 02:30 WIB setiap hari (GitHub memakai UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tolak jika repository publik
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PRIVATE=$(gh api "repos/${{ github.repository }}" --jq .private)
+          if [ "$PRIVATE" != "true" ]; then
+            echo "::error::Repository publik. Backup dibatalkan agar data siswa tidak bocor."
+            exit 1
+          fi
+
+      - name: pg_dump (PostgreSQL 17) lalu enkripsi AES-256
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BACKUP_DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Secret BACKUP_DATABASE_URL / BACKUP_PASSPHRASE belum diisi."; exit 1
+          fi
+          STAMP=$(date -u +%Y%m%d-%H%M)
+          docker run --rm postgres:17 pg_dump "$BACKUP_DATABASE_URL" \
+            --no-owner --no-privileges --schema=public \
+            | gzip -9 \
+            | gpg --batch --yes --symmetric --cipher-algo AES256 \
+                  --passphrase "$BACKUP_PASSPHRASE" -o "absensi-$STAMP.sql.gz.gpg"
+          ls -lh absensi-*.sql.gz.gpg
+
+      - name: Simpan sebagai artifact (14 hari)
+        uses: actions/upload-artifact@v4
+        with:
+          name: backup-db
+          path: absensi-*.sql.gz.gpg
+          retention-days: 14
