@@ -166,7 +166,7 @@ class _MonitoringSekolahScreenState extends State<MonitoringSekolahScreen> {
                     decoration: BoxDecoration(
                       color: AppTheme.rowHighlight,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppTheme.divider),
+                      border: Border.all(color: AppTheme.cardBorder),
                     ),
                     child: Row(
                       children: [
