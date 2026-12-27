@@ -2,6 +2,7 @@ import { Prisma, Role } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { env } from '../config/env';
 import { AppError } from '../utils/errors';
+import { isFcmV1Configured, sendFcmV1Message } from './fcm-v1.service';
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
 
@@ -147,12 +148,20 @@ export async function removeWebPushSubscription(penggunaId: number, endpoint: st
 }
 
 export async function getUserWebPushStatus(penggunaId: number) {
-  const subscribedCount = await prisma.webPushSubscription.count({
-    where: { penggunaId },
-  });
+  const [subscribedCount, user] = await Promise.all([
+    prisma.webPushSubscription.count({
+      where: { penggunaId },
+    }),
+    prisma.pengguna.findUnique({
+      where: { id: penggunaId },
+      select: { fcmToken: true },
+    }),
+  ]);
   return {
     subscribedCount,
     vapidReady: Boolean(env.vapidPublicKey && env.vapidPrivateKey),
+    fcmReady: isFcmV1Configured(),
+    fcmTokenRegistered: Boolean(user?.fcmToken),
   };
 }
 
@@ -160,67 +169,126 @@ export async function sendTestWebPush(penggunaId: number): Promise<{
   sent: number;
   failed: number;
   totalSubscriptions: number;
+  webSent: number;
+  fcmSent: number;
+  fcmReady: boolean;
 }> {
   const webpush = await getConfiguredWebPush();
-  if (!webpush) {
+  const fcmReady = isFcmV1Configured();
+
+  if (!webpush && !fcmReady) {
     throw new AppError(
       503,
       'PUSH_NOT_CONFIGURED',
-      'Layanan push notifikasi server belum aktif.'
+      'Layanan push notifikasi server (VAPID/Firebase) belum aktif.'
     );
   }
 
-  const subs = await prisma.webPushSubscription.findMany({
-    where: { penggunaId },
-  });
-  if (subs.length === 0) {
-    return { sent: 0, failed: 0, totalSubscriptions: 0 };
+  const [subs, user] = await Promise.all([
+    prisma.webPushSubscription.findMany({
+      where: { penggunaId },
+    }),
+    prisma.pengguna.findUnique({
+      where: { id: penggunaId },
+      select: { fcmToken: true },
+    }),
+  ]);
+
+  const hasFcmToken = Boolean(user?.fcmToken);
+  const totalSubscriptions = subs.length + (hasFcmToken ? 1 : 0);
+  if (totalSubscriptions === 0) {
+    return {
+      sent: 0,
+      failed: 0,
+      totalSubscriptions: 0,
+      webSent: 0,
+      fcmSent: 0,
+      fcmReady,
+    };
   }
 
-  const payload = JSON.stringify({
-    title: 'MyAbsensi 292 • Notifikasi HP Aktif',
-    body: 'Push notifikasi berhasil terhubung. Laporan izin, sakit, foto GPS error, & kendala siswa akan langsung masuk ke HP Anda.',
-    url: '/#/wali?tab=antrean',
-    tag: `myabsensi-test-${Date.now()}`,
-    timestamp: Date.now(),
-    referensiTipe: null,
-    referensiId: null,
-  });
+  const testTitle = 'MyAbsensi 292 • Notifikasi HP Aktif';
+  const testBody =
+    'Push notifikasi berhasil terhubung. Laporan izin, sakit, foto GPS error, & kendala siswa akan langsung masuk ke HP Anda.';
+  const testUrl = '/#/wali?tab=antrean';
+  const testTag = `myabsensi-test-${Date.now()}`;
 
-  let sent = 0;
+  let webSent = 0;
+  let fcmSent = 0;
   let failed = 0;
 
-  await Promise.allSettled(
-    subs.map(async (sub) => {
-      try {
-        await webpush.sendNotification(
-          {
-            endpoint: sub.endpoint,
-            keys: {
-              p256dh: sub.p256dh,
-              auth: sub.auth,
-            },
-          },
-          payload,
-          { TTL: 300, urgency: 'high' }
-        );
-        sent += 1;
-      } catch (err: unknown) {
-        failed += 1;
-        const statusCode =
-          typeof err === 'object' && err !== null && 'statusCode' in err
-            ? Number((err as { statusCode?: unknown }).statusCode)
-            : 0;
-        if (statusCode === 404 || statusCode === 410) {
-          await prisma.webPushSubscription.deleteMany({
-            where: { id: sub.id },
-          });
-        }
-      }
-    })
-  );
+  // 1. Kirim lewat Web Push (PWA/Browser)
+  if (webpush && subs.length > 0) {
+    const payload = JSON.stringify({
+      title: testTitle,
+      body: testBody,
+      url: testUrl,
+      tag: testTag,
+      timestamp: Date.now(),
+      referensiTipe: null,
+      referensiId: null,
+    });
 
-  return { sent, failed, totalSubscriptions: subs.length };
+    await Promise.allSettled(
+      subs.map(async (sub) => {
+        try {
+          await webpush.sendNotification(
+            {
+              endpoint: sub.endpoint,
+              keys: {
+                p256dh: sub.p256dh,
+                auth: sub.auth,
+              },
+            },
+            payload,
+            { TTL: 300, urgency: 'high' }
+          );
+          webSent += 1;
+        } catch (err: unknown) {
+          failed += 1;
+          const statusCode =
+            typeof err === 'object' && err !== null && 'statusCode' in err
+              ? Number((err as { statusCode?: unknown }).statusCode)
+              : 0;
+          if (statusCode === 404 || statusCode === 410) {
+            await prisma.webPushSubscription.deleteMany({
+              where: { id: sub.id },
+            });
+          }
+        }
+      })
+    );
+  }
+
+  // 2. Kirim lewat Firebase Cloud Messaging HTTP v1 (APK Android)
+  if (fcmReady && user?.fcmToken) {
+    const fcmRes = await sendFcmV1Message(user.fcmToken, {
+      title: testTitle,
+      body: testBody,
+      url: testUrl,
+      tag: testTag,
+    });
+    if (fcmRes.ok) {
+      fcmSent += 1;
+    } else {
+      failed += 1;
+      if (fcmRes.unregistered) {
+        await prisma.pengguna.update({
+          where: { id: penggunaId },
+          data: { fcmToken: null },
+        });
+      }
+    }
+  }
+
+  return {
+    sent: webSent + fcmSent,
+    failed,
+    totalSubscriptions,
+    webSent,
+    fcmSent,
+    fcmReady,
+  };
 }
 
 /**
@@ -288,35 +356,36 @@ export async function sendPushNotificationsBestEffort(
     }
   }
 
-  // 2. Opsional FCM Push (Mobile APK bila FCM_SERVER_KEY tersedia)
-  if (!env.fcmServerKey) {
+  // 2. Firebase Cloud Messaging HTTP v1 (Mobile APK Android/iOS)
+  if (!isFcmV1Configured()) {
     return;
   }
 
   try {
     const users = await prisma.pengguna.findMany({
       where: { id: { in: penggunaIds }, fcmToken: { not: null } },
-      select: { fcmToken: true },
+      select: { id: true, fcmToken: true },
     });
-    const tokens = users.map((u) => u.fcmToken).filter((t): t is string => Boolean(t));
-    if (tokens.length === 0) return;
+    if (users.length === 0) return;
 
     await Promise.allSettled(
-      tokens.map((token) =>
-        fetch('https://fcm.googleapis.com/fcm/send', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `key=${env.fcmServerKey}`,
-          },
-          body: JSON.stringify({
-            to: token,
-            notification: { title, body },
-            data: meta ?? {},
-          }),
-          signal: AbortSignal.timeout(3000),
-        })
-      )
+      users.map(async (u) => {
+        if (!u.fcmToken) return;
+        const res = await sendFcmV1Message(u.fcmToken, {
+          title,
+          body,
+          url: meta?.url || '/#/wali',
+          tag: meta?.tag || 'myabsensi-notif',
+          referensiTipe: meta?.referensiTipe,
+          referensiId: meta?.referensiId,
+        });
+        if (res.unregistered) {
+          await prisma.pengguna.update({
+            where: { id: u.id },
+            data: { fcmToken: null },
+          });
+        }
+      })
     );
   } catch {
     // Abaikan kegagalan push agar transaksi utama tidak terganggu

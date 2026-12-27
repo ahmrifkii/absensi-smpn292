@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/network/api_client.dart';
 import '../../core/routing/app_router.dart';
+import '../../core/services/native_fcm_service.dart';
 import '../../core/services/web_notification_bridge.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_snackbar.dart';
@@ -37,19 +38,36 @@ class _WaliShellState extends ConsumerState<WaliShell> {
   String _notifPermission = 'unsupported';
   WebPushEnvironment _pushEnv = const WebPushEnvironment();
   int _subscribedDeviceCount = 0;
+  bool _fcmReady = false;
+  bool _fcmTokenRegistered = false;
+  bool _nativeFcmAvailable = false;
   bool _pushBusy = false;
   bool _bannerDismissed = false;
   Map<String, dynamic>? _activeAlert;
+
+  bool get _isNativeMobile => !kIsWeb && isNativeFcmSupported;
+
+  bool get _isPushActiveOnDevice {
+    if (_isNativeMobile) {
+      return _nativeFcmAvailable && _fcmTokenRegistered;
+    }
+    return _notifPermission == 'granted' && _subscribedDeviceCount > 0;
+  }
 
   @override
   void initState() {
     super.initState();
     _index = widget.initialTab.clamp(0, 4);
-    final pendingTab = consumePendingWaliTab();
+    final pendingTab = consumePendingWaliTab() ?? consumePendingNativeFcmTab();
     if (pendingTab != null) {
       _index = waliTabIndexFromQuery(pendingTab);
     }
     listenWaliDeepLinkTab((tab) {
+      if (!mounted) return;
+      setState(() => _index = waliTabIndexFromQuery(tab));
+      _fetchNotifications();
+    });
+    listenNativeFcmDeepLinkTab((tab) {
       if (!mounted) return;
       setState(() => _index = waliTabIndexFromQuery(tab));
       _fetchNotifications();
@@ -133,10 +151,15 @@ class _WaliShellState extends ConsumerState<WaliShell> {
   Future<void> _refreshPushEnvironmentAndStatus({bool autoSyncIfGranted = false}) async {
     final env = await getWebPushEnvironment();
     int count = _subscribedDeviceCount;
+    bool fcmReady = _fcmReady;
+    bool fcmTokenRegistered = _fcmTokenRegistered;
+
     try {
       final statusRes = await ApiClient.instance.get('/notifikasi/web-push-status');
       if (statusRes is Map) {
         count = (statusRes['subscribedCount'] as num?)?.toInt() ?? 0;
+        fcmReady = statusRes['fcmReady'] == true;
+        fcmTokenRegistered = statusRes['fcmTokenRegistered'] == true;
       }
     } catch (_) {}
 
@@ -145,11 +168,26 @@ class _WaliShellState extends ConsumerState<WaliShell> {
         _pushEnv = env;
         _notifPermission = env.permission;
         _subscribedDeviceCount = count;
+        _fcmReady = fcmReady;
+        _fcmTokenRegistered = fcmTokenRegistered;
+        _nativeFcmAvailable = isNativeFcmAvailable;
       });
     }
 
-    if (autoSyncIfGranted && env.permission == 'granted' && env.pushSupported) {
-      await _syncWebPushSubscription();
+    if (autoSyncIfGranted) {
+      if (_isNativeMobile) {
+        final fcmResult = await syncNativeFcmToken();
+        if (mounted) {
+          setState(() {
+            _nativeFcmAvailable = fcmResult.available;
+            if (fcmResult.tokenRegistered) {
+              _fcmTokenRegistered = true;
+            }
+          });
+        }
+      } else if (env.permission == 'granted' && env.pushSupported) {
+        await _syncWebPushSubscription();
+      }
     }
   }
 
@@ -195,6 +233,58 @@ class _WaliShellState extends ConsumerState<WaliShell> {
 
   Future<void> _enablePhoneNotifications() async {
     if (_pushBusy) return;
+
+    if (_isNativeMobile) {
+      setState(() => _pushBusy = true);
+      try {
+        final res = await syncNativeFcmToken();
+        await _refreshPushEnvironmentAndStatus();
+        if (!mounted) return;
+        setState(() => _nativeFcmAvailable = res.available);
+
+        if (res.tokenRegistered) {
+          if (_fcmReady) {
+            try {
+              await ApiClient.instance.post('/notifikasi/web-push-test');
+            } catch (_) {}
+            if (!mounted) return;
+            showAppSnackBar(
+              context,
+              'Firebase Cloud aktif! Notifikasi tes sudah dikirim ke HP Anda.',
+            );
+          } else {
+            showAppSnackBar(
+              context,
+              'Token HP terdaftar, namun kredensial Firebase Server di backend belum diisi.',
+            );
+          }
+        } else if (res.error == 'FIREBASE_NOT_CONFIGURED') {
+          showAppSnackBar(
+            context,
+            'APK ini belum berisi file google-services.json Firebase. Tambahkan secret Firebase di GitHub terlebih dahulu.',
+            isError: true,
+          );
+        } else if (res.error == 'PERMISSION_DENIED') {
+          showAppSnackBar(
+            context,
+            'Izin notifikasi ditolak. Aktifkan melalui Pengaturan Aplikasi → MyAbsensi 292 → Notifikasi.',
+            isError: true,
+          );
+        } else {
+          showAppSnackBar(
+            context,
+            'Gagal mengaktifkan Firebase Cloud di HP ini. Pastikan koneksi internet aktif dan coba lagi.',
+            isError: true,
+          );
+        }
+      } finally {
+        if (mounted) {
+          setState(() => _pushBusy = false);
+        }
+      }
+      return;
+    }
+
     if (_pushEnv.needsIosHomeScreenInstall) {
       showAppSnackBar(
         context,
@@ -242,7 +332,9 @@ class _WaliShellState extends ConsumerState<WaliShell> {
     if (_pushBusy) return;
     setState(() => _pushBusy = true);
     try {
-      if (_subscribedDeviceCount == 0 && _pushEnv.pushSupported) {
+      if (_isNativeMobile && !_fcmTokenRegistered) {
+        await syncNativeFcmToken();
+      } else if (!_isNativeMobile && _subscribedDeviceCount == 0 && _pushEnv.pushSupported) {
         await _syncWebPushSubscription();
       }
       final res = await ApiClient.instance.post('/notifikasi/web-push-test');
@@ -251,7 +343,7 @@ class _WaliShellState extends ConsumerState<WaliShell> {
       if (sent > 0) {
         showAppSnackBar(
           context,
-          'Notifikasi tes dikirim ke $sent HP terdaftar! Cek bilah notifikasi di atas.',
+          'Notifikasi tes dikirim ke $sent perangkat terdaftar! Cek bilah notifikasi di atas.',
         );
       } else {
         showAppSnackBar(
@@ -298,8 +390,8 @@ class _WaliShellState extends ConsumerState<WaliShell> {
 
       if (newlyArrived.isNotEmpty) {
         final latest = newlyArrived.first;
-        // Cegah bunyi ganda bila server Web Push sudah aktif pada perangkat ini.
-        if (_subscribedDeviceCount == 0) {
+        // Cegah bunyi ganda bila server Web Push/FCM sudah aktif pada perangkat ini.
+        if (kIsWeb && _subscribedDeviceCount == 0) {
           final title = _titleForJenis(latest['jenis']?.toString() ?? '');
           final body = latest['pesan']?.toString() ?? 'Ada laporan siswa baru untuk ditinjau.';
           unawaited(
@@ -365,7 +457,17 @@ class _WaliShellState extends ConsumerState<WaliShell> {
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
-          final isPushActive = _notifPermission == 'granted' && _subscribedDeviceCount > 0;
+          final isPushActive = _isPushActiveOnDevice;
+          final statusLabel = _isNativeMobile
+              ? (isPushActive
+                  ? (_fcmReady
+                      ? 'Push HP Aktif (Firebase Cloud)'
+                      : 'Token HP Terdaftar (Menunggu Server)')
+                  : 'Push HP Belum Aktif (Firebase Cloud)')
+              : (isPushActive
+                  ? 'Push HP Aktif ($_subscribedDeviceCount perangkat)'
+                  : 'Push HP Belum Aktif');
+
           return SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
@@ -391,7 +493,6 @@ class _WaliShellState extends ConsumerState<WaliShell> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  // Kartu status Push HP seperti WhatsApp
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -421,9 +522,7 @@ class _WaliShellState extends ConsumerState<WaliShell> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                isPushActive
-                                    ? 'Push HP Aktif ($_subscribedDeviceCount perangkat)'
-                                    : 'Push HP Belum Aktif',
+                                statusLabel,
                                 style: TextStyle(
                                   fontFamily: AppTheme.fontFamily,
                                   fontSize: 13,
@@ -466,13 +565,25 @@ class _WaliShellState extends ConsumerState<WaliShell> {
                               ),
                           ],
                         ),
-                        if (_pushEnv.needsIosHomeScreenInstall) ...[
+                        if (_isNativeMobile && !_nativeFcmAvailable) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'APK ini belum terhubung ke google-services.json Firebase. Tambahkan secret GOOGLE_SERVICES_JSON_BASE64 di GitHub untuk build APK FCM penuh.',
+                            style: TextStyle(fontSize: 11.5, color: p.onSurfaceVariant),
+                          ),
+                        ] else if (_isNativeMobile && _nativeFcmAvailable && !_fcmReady) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Kredensial Firebase Service Account belum ditambahkan di backend Vercel.',
+                            style: TextStyle(fontSize: 11.5, color: p.onSurfaceVariant),
+                          ),
+                        ] else if (!_isNativeMobile && _pushEnv.needsIosHomeScreenInstall) ...[
                           const SizedBox(height: 6),
                           Text(
                             'Di iPhone/iPad: ketuk Bagikan → "Tambahkan ke Layar Utama" terlebih dahulu agar push muncul seperti WhatsApp.',
                             style: TextStyle(fontSize: 11.5, color: p.onSurfaceVariant),
                           ),
-                        ] else if (!_pushEnv.isSecureContext) ...[
+                        ] else if (!_isNativeMobile && !_pushEnv.isSecureContext) ...[
                           const SizedBox(height: 6),
                           Text(
                             'Push notifikasi memerlukan HTTPS (buka melalui https://absensi-smpn292-app.vercel.app).',
@@ -566,8 +677,11 @@ class _WaliShellState extends ConsumerState<WaliShell> {
     final kelasName = user?.waliKelasNamaKelas ?? '-';
     final unreadCount = _notifications.where((n) => n['dibaca'] != true).length;
     final showEnableBanner = !_bannerDismissed &&
-        (_notifPermission != 'granted' ||
-            (_pushEnv.pushSupported && _subscribedDeviceCount == 0));
+        (_isNativeMobile
+            ? (_nativeFcmAvailable && !_fcmTokenRegistered)
+            : (_notifPermission != 'unsupported' &&
+                (_notifPermission != 'granted' ||
+                    (_pushEnv.pushSupported && _subscribedDeviceCount == 0))));
 
     final pages = [
       VerifikasiFotoScreen(
@@ -587,8 +701,7 @@ class _WaliShellState extends ConsumerState<WaliShell> {
         body: SafeArea(
           child: Column(
             children: [
-              // Strip peringatan notifikasi HP (muncul jika push belum aktif di perangkat)
-              if (showEnableBanner && _notifPermission != 'unsupported')
+              if (showEnableBanner)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                   child: LiquidGlassBox(
@@ -601,9 +714,11 @@ class _WaliShellState extends ConsumerState<WaliShell> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            _pushEnv.needsIosHomeScreenInstall
-                                ? 'Tambahkan ke Layar Utama (iPhone) untuk menerima push notifikasi seperti WhatsApp.'
-                                : 'Aktifkan push notifikasi HP agar laporan izin/foto langsung masuk seperti WhatsApp.',
+                            _isNativeMobile
+                                ? 'Aktifkan notifikasi Firebase Cloud agar laporan izin/foto langsung masuk ke HP.'
+                                : (_pushEnv.needsIosHomeScreenInstall
+                                    ? 'Tambahkan ke Layar Utama (iPhone) untuk menerima push notifikasi seperti WhatsApp.'
+                                    : 'Aktifkan push notifikasi HP agar laporan izin/foto langsung masuk seperti WhatsApp.'),
                             style: TextStyle(fontSize: 11.5, color: p.onSurface),
                           ),
                         ),

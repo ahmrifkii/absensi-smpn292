@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/user_model.dart';
 import '../network/api_client.dart';
 import '../preview/preview_mode.dart';
+import '../services/native_fcm_service.dart';
 import '../services/web_notification_bridge.dart';
 
 class AuthState {
@@ -109,6 +110,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = const AuthState(isInitializing: false, user: null);
       return;
     }
+    try {
+      await unregisterNativeFcmToken();
+    } catch (_) {}
     try {
       final endpoint = await unsubscribeWebPushLocally();
       if (endpoint != null && endpoint.isNotEmpty) {

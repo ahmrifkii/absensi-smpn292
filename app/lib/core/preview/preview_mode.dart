@@ -451,11 +451,23 @@ dynamic handlePreviewRequest(
   }
 
   if (path == '/notifikasi/web-push-status') {
-    return {'subscribedCount': 1, 'vapidReady': true};
+    return {
+      'subscribedCount': 1,
+      'vapidReady': true,
+      'fcmReady': true,
+      'fcmTokenRegistered': false,
+    };
   }
 
   if (path == '/notifikasi/web-push-test') {
-    return {'sent': 1, 'failed': 0, 'totalSubscriptions': 1};
+    return {
+      'sent': 1,
+      'failed': 0,
+      'totalSubscriptions': 1,
+      'webSent': 1,
+      'fcmSent': 0,
+      'fcmReady': true,
+    };
   }
 
   if (path == '/master/kelas') {

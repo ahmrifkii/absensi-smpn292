@@ -1,4 +1,5 @@
 import 'package:absensi_smpn292/core/routing/app_router.dart';
+import 'package:absensi_smpn292/core/services/native_fcm_service.dart';
 import 'package:absensi_smpn292/core/services/web_notification_bridge.dart';
 import 'package:absensi_smpn292/core/theme/app_theme.dart';
 import 'package:absensi_smpn292/features/siswa/pengajuan_izin_screen.dart';
@@ -108,5 +109,14 @@ void main() {
     expect(iosSafari.needsIosHomeScreenInstall, isTrue);
     expect(iosStandalone.needsIosHomeScreenInstall, isFalse);
     expect(androidChrome.needsIosHomeScreenInstall, isFalse);
+  });
+
+  test('NativeFcmService aman dipanggil di lingkungan test tanpa google-services.json', () async {
+    expect(isNativeFcmSupported, isFalse);
+    await initializeNativeFcm();
+    final res = await syncNativeFcmToken();
+    expect(res.supported, isFalse);
+    expect(res.tokenRegistered, isFalse);
+    expect(consumePendingNativeFcmTab(), isNull);
   });
 }
