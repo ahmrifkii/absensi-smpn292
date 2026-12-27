@@ -35,7 +35,7 @@ export async function runInitHarian() {
 
   const activeStudents = await prisma.siswa.findMany({
     where: { pengguna: { isActive: true } },
-    select: { id: true },
+    select: { id: true, kelasId: true },
   });
 
   if (activeStudents.length === 0) {
@@ -49,6 +49,7 @@ export async function runInitHarian() {
   const result = await prisma.absensi.createMany({
     data: activeStudents.map((s) => ({
       siswaId: s.id,
+      kelasId: s.kelasId,
       tanggal: wib.dateUtc,
       status: StatusAbsensi.BELUM_ABSEN,
     })),
@@ -98,13 +99,14 @@ export async function runTetapkanAlpa() {
     // Pastikan seluruh siswa aktif memiliki baris Absensi hari ini sebelum mengunci
     const activeStudents = await tx.siswa.findMany({
       where: { pengguna: { isActive: true } },
-      select: { id: true },
+      select: { id: true, kelasId: true },
     });
 
     if (activeStudents.length > 0) {
       await tx.absensi.createMany({
         data: activeStudents.map((s) => ({
           siswaId: s.id,
+          kelasId: s.kelasId,
           tanggal: wib.dateUtc,
           status: StatusAbsensi.BELUM_ABSEN,
         })),

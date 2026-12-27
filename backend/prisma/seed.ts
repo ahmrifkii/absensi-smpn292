@@ -107,72 +107,66 @@ async function main() {
     userByUsername.set(u.username, created.id);
   }
 
-  // 3. 6 Kelas (VII A - IX B) & 6 Wali Kelas (NIP unik untuk multi-ID login)
+  // 3. 6 Kelas (VII A - IX B) & 6 Wali Kelas
   const kelasDefs = [
     {
       namaKelas: 'VII A',
-      nip: '198501012010011001',
       waliUsername: 'wali_7a',
       waliNama: 'Ibu Rina Sari, S.Pd.',
       siswaList: [
-        { username: 'aditya.pratama', nama: 'Aditya Pratama', nis: '292001' },
-        { username: 'siswa_7a_2', nama: 'Nadia Putri', nis: '292002' },
-        { username: 'siswa_7a_3', nama: 'Fajar Ramadhan', nis: '292003' },
+        { username: 'aditya.pratama', nama: 'Aditya Pratama' },
+        { username: 'siswa_7a_2', nama: 'Nadia Putri' },
+        { username: 'siswa_7a_3', nama: 'Fajar Ramadhan' },
       ],
     },
     {
       namaKelas: 'VII B',
-      nip: '198502022010011002',
       waliUsername: 'wali_7b',
       waliNama: 'Bapak Hendra Wijaya, S.Pd.',
       siswaList: [
-        { username: 'siswa_7b_1', nama: 'Bima Sakti', nis: '292004' },
-        { username: 'siswa_7b_2', nama: 'Citra Kirana', nis: '292005' },
-        { username: 'siswa_7b_3', nama: 'Dimas Pratama', nis: '292006' },
+        { username: 'siswa_7b_1', nama: 'Bima Sakti' },
+        { username: 'siswa_7b_2', nama: 'Citra Kirana' },
+        { username: 'siswa_7b_3', nama: 'Dimas Pratama' },
       ],
     },
     {
       namaKelas: 'VIII A',
-      nip: '198603032011011003',
       waliUsername: 'wali_8a',
       waliNama: 'Ibu Dewi Lestari, S.Pd.',
       siswaList: [
-        { username: 'siswa_8a_1', nama: 'Eka Wulandari', nis: '292007' },
-        { username: 'siswa_8a_2', nama: 'Farhan Hakim', nis: '292008' },
-        { username: 'siswa_8a_3', nama: 'Gita Savitri', nis: '292009' },
+        { username: 'siswa_8a_1', nama: 'Eka Wulandari' },
+        { username: 'siswa_8a_2', nama: 'Farhan Hakim' },
+        { username: 'siswa_8a_3', nama: 'Gita Savitri' },
       ],
     },
     {
       namaKelas: 'VIII B',
-      nip: '198604042011011004',
       waliUsername: 'wali_8b',
       waliNama: 'Bapak Agus Santoso, S.Pd.',
       siswaList: [
-        { username: 'siswa_8b_1', nama: 'Hana Pertiwi', nis: '292010' },
-        { username: 'siswa_8b_2', nama: 'Ilham Maulana', nis: '292011' },
-        { username: 'siswa_8b_3', nama: 'Jihan Aulia', nis: '292012' },
+        { username: 'siswa_8b_1', nama: 'Hana Pertiwi' },
+        { username: 'siswa_8b_2', nama: 'Ilham Maulana' },
+        { username: 'siswa_8b_3', nama: 'Jihan Aulia' },
       ],
     },
     {
       namaKelas: 'IX A',
-      nip: '198705052012011005',
       waliUsername: 'wali_9a',
       waliNama: 'Ibu Fitri Handayani, S.Pd.',
       siswaList: [
-        { username: 'siswa_9a_1', nama: 'Kevin Wijaya', nis: '292013' },
-        { username: 'siswa_9a_2', nama: 'Laila Nuraini', nis: '292014' },
-        { username: 'siswa_9a_3', nama: 'Muhammad Rizki', nis: '292015' },
+        { username: 'siswa_9a_1', nama: 'Kevin Wijaya' },
+        { username: 'siswa_9a_2', nama: 'Laila Nuraini' },
+        { username: 'siswa_9a_3', nama: 'Muhammad Rizki' },
       ],
     },
     {
       namaKelas: 'IX B',
-      nip: '198706062012011006',
       waliUsername: 'wali_9b',
       waliNama: 'Bapak Budi Prasetyo, S.Pd.',
       siswaList: [
-        { username: 'siswa_9b_1', nama: 'Nabila Azzahra', nis: '292016' },
-        { username: 'siswa_9b_2', nama: 'Oscar Saputra', nis: '292017' },
-        { username: 'siswa_9b_3', nama: 'Putri Maharani', nis: '292018' },
+        { username: 'siswa_9b_1', nama: 'Nabila Azzahra' },
+        { username: 'siswa_9b_2', nama: 'Oscar Saputra' },
+        { username: 'siswa_9b_3', nama: 'Putri Maharani' },
       ],
     },
   ];
@@ -196,10 +190,9 @@ async function main() {
 
     const wali = await prisma.waliKelas.upsert({
       where: { penggunaId: penggunaWali.id },
-      update: { nip: def.nip },
+      update: {},
       create: {
         penggunaId: penggunaWali.id,
-        nip: def.nip,
       },
     });
 
@@ -228,10 +221,9 @@ async function main() {
 
       const siswa = await prisma.siswa.upsert({
         where: { penggunaId: penggunaSiswa.id },
-        update: { nis: s.nis, kelasId: kelas.id },
+        update: { kelasId: kelas.id },
         create: {
           penggunaId: penggunaSiswa.id,
-          nis: s.nis,
           kelasId: kelas.id,
         },
       });

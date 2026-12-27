@@ -20,10 +20,10 @@ if [ ! -d "web" ]; then
 fi
 
 if [ -f "web/index.html" ]; then
-  sed -i 's/<title>.*<\/title>/<title>Absensi SMP Negeri 292<\/title>/' web/index.html || true
+  sed -i 's/<title>.*<\/title>/<title>MyAbsensi 292<\/title>/' web/index.html || true
 fi
 if [ -f "web/manifest.json" ]; then
-  sed -i 's/#0175C2/#13382B/g' web/manifest.json || true
+  sed -i 's/#0175C2/#02457D/g' web/manifest.json || true
 fi
 
 flutter pub get
@@ -50,8 +50,9 @@ elif [ -z "$API_URL" ]; then
   API_URL="http://localhost:3000/api"
 fi
 
-echo "Membangun Flutter Web dengan API_BASE_URL=$API_URL (DEMO_MODE=false)"
+echo "Membangun Flutter Web dengan API_BASE_URL=$API_URL (DEMO_MODE=false, PREVIEW_MODE=false)"
 flutter build web --release \
   --dart-define=API_BASE_URL="$API_URL" \
   --dart-define=APK_DOWNLOAD_URL="$APK_URL" \
-  --dart-define=DEMO_MODE=false
+  --dart-define=DEMO_MODE=false \
+  --dart-define=PREVIEW_MODE=false

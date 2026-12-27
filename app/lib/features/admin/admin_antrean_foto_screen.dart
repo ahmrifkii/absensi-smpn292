@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/widgets/smpn_widgets.dart';
 import '../wali_kelas/verifikasi_foto_screen.dart';
 
@@ -21,6 +20,7 @@ class AdminAntreanFotoScreen extends ConsumerWidget {
         roleHeader: 'Ruang admin verifikator',
         userName: user?.nama ?? 'Admin Verifikasi',
         menuLabels: const ['Antrean foto'],
+        menuIcons: const [Icons.pending_actions_rounded],
         activeIndex: 0,
         onSelect: (_) {},
         onLogout: () => ref.read(authProvider.notifier).logout(),
@@ -28,11 +28,13 @@ class AdminAntreanFotoScreen extends ConsumerWidget {
           padding: const EdgeInsets.all(24),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
+              constraints: const BoxConstraints(maxWidth: 760),
               child: VerifikasiFotoScreen(
                 headerTitle: 'Pengajuan foto',
                 headerSubtitle: 'Penugasan Kelas: $kelasLabel',
                 showBottomLogout: false,
+                showHeaderThemeSwitcher: false,
+                showHeaderLogo: false,
               ),
             ),
           ),
@@ -42,7 +44,7 @@ class AdminAntreanFotoScreen extends ConsumerWidget {
 
     return MobileFrameWrapper(
       child: Scaffold(
-        backgroundColor: AppTheme.pageBg,
+        backgroundColor: Colors.transparent,
         body: SafeArea(
           child: VerifikasiFotoScreen(
             headerTitle: 'Pengajuan foto',

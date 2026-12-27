@@ -31,31 +31,20 @@ const userProfileInclude = {
 };
 
 /**
- * Mendukung login dengan ID berbeda sesuai role:
- * username (semua role), NIS (siswa), atau NIP (wali kelas).
+ * Login hanya memakai username (huruf besar-kecil diabaikan).
  */
 async function findUserForLogin(identifier: string) {
-  const byUsername = await prisma.pengguna.findUnique({
+  const exact = await prisma.pengguna.findUnique({
     where: { username: identifier },
     include: userProfileInclude,
   });
-  if (byUsername) return byUsername;
+  if (exact) return exact;
 
-  const byNis = await prisma.siswa.findUnique({
-    where: { nis: identifier },
-    select: { penggunaId: true },
-  });
-  const byNip =
-    byNis ??
-    (await prisma.waliKelas.findUnique({
-      where: { nip: identifier },
-      select: { penggunaId: true },
-    }));
-
-  if (!byNip) return null;
+  const lower = identifier.toLowerCase();
+  if (lower === identifier) return null;
 
   return prisma.pengguna.findUnique({
-    where: { id: byNip.penggunaId },
+    where: { username: lower },
     include: userProfileInclude,
   });
 }
@@ -184,7 +173,6 @@ export async function loginUser(input: {
       siswa: user.siswa
         ? {
             id: user.siswa.id,
-            nis: user.siswa.nis,
             kelasId: user.siswa.kelasId,
             namaKelas: user.siswa.kelas.namaKelas,
             deviceBound: Boolean(boundDeviceId),
@@ -193,7 +181,6 @@ export async function loginUser(input: {
       waliKelas: user.waliKelas
         ? {
             id: user.waliKelas.id,
-            nip: user.waliKelas.nip,
             kelasId: user.waliKelas.kelas?.id ?? null,
             namaKelas: user.waliKelas.kelas?.namaKelas ?? null,
           }
@@ -291,7 +278,6 @@ export async function getMeProfile(ctx: AuthUserContext) {
     siswa: user.siswa
       ? {
           id: user.siswa.id,
-          nis: user.siswa.nis,
           kelasId: user.siswa.kelasId,
           namaKelas: user.siswa.kelas.namaKelas,
           deviceBound: Boolean(ctx.deviceId && user.siswa.deviceId === ctx.deviceId),
@@ -300,7 +286,6 @@ export async function getMeProfile(ctx: AuthUserContext) {
     waliKelas: user.waliKelas
       ? {
           id: user.waliKelas.id,
-          nip: user.waliKelas.nip,
           kelasId: user.waliKelas.kelas?.id ?? null,
           namaKelas: user.waliKelas.kelas?.namaKelas ?? null,
         }

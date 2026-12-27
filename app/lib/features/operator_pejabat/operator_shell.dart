@@ -32,18 +32,32 @@ class _OperatorShellState extends ConsumerState<OperatorShell> {
     final user = ref.watch(authProvider).user;
     final isOperator = user?.role == 'OPERATOR';
 
-    final items = <({String label, Widget page})>[
-      (label: 'Data lokasi GPS', page: const LokasiGpsScreen(isWaliKelasScope: false)),
-      (label: 'Monitoring sekolah', page: const MonitoringSekolahScreen()),
-      if (isOperator) (label: 'Master data', page: const MasterDataScreen()),
+    final items = <({String label, IconData icon, Widget page})>[
+      (
+        label: 'Data lokasi GPS',
+        icon: Icons.location_on_rounded,
+        page: const LokasiGpsScreen(isWaliKelasScope: false),
+      ),
+      (
+        label: 'Monitoring sekolah',
+        icon: Icons.analytics_rounded,
+        page: const MonitoringSekolahScreen(),
+      ),
+      if (isOperator)
+        (
+          label: 'Master data',
+          icon: Icons.storage_rounded,
+          page: const MasterDataScreen(),
+        ),
     ];
 
     final activeIndex = _index >= items.length ? 0 : _index;
 
     return DesktopSidebarShell(
       roleHeader: _headerTitleForRole(user?.role),
-      userName: user?.nama ?? 'Operator SMPN 292',
+      userName: user?.nama ?? 'Operator Utama',
       menuLabels: items.map((e) => e.label).toList(),
+      menuIcons: items.map((e) => e.icon).toList(),
       activeIndex: activeIndex,
       onSelect: (v) => setState(() => _index = v),
       onLogout: () => ref.read(authProvider.notifier).logout(),

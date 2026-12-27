@@ -5,61 +5,13 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/config/app_config.dart';
 import '../../core/network/api_client.dart';
+import '../../core/security/security_utils.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_snackbar.dart';
+import '../../core/widgets/liquid_glass.dart';
+import '../../core/widgets/liquid_theme_switcher.dart';
+import '../../core/widgets/smpn_logo_crest.dart';
 import '../../core/widgets/smpn_widgets.dart';
-
-class _DemoAccountOption {
-  final String roleLabel;
-  final String subLabel;
-  final String username;
-  final String altId;
-
-  const _DemoAccountOption({
-    required this.roleLabel,
-    required this.subLabel,
-    required this.username,
-    required this.altId,
-  });
-}
-
-const List<_DemoAccountOption> _demoAccounts = [
-  _DemoAccountOption(
-    roleLabel: 'Murid • Aditya Pratama',
-    subLabel: 'Kelas VII A • Bisa login pakai username atau NIS',
-    username: 'aditya.pratama',
-    altId: '292001',
-  ),
-  _DemoAccountOption(
-    roleLabel: 'Wali Kelas • Ibu Rina Sari',
-    subLabel: 'Kelas VII A • Bisa login pakai username atau NIP',
-    username: 'wali_7a',
-    altId: '198501012010011001',
-  ),
-  _DemoAccountOption(
-    roleLabel: 'Admin Piket 1 • Siti Rahma',
-    subLabel: 'Cakupan Kelas VII A, VII B, VIII A',
-    username: 'admin_piket_1',
-    altId: '',
-  ),
-  _DemoAccountOption(
-    roleLabel: 'Operator Sekolah',
-    subLabel: 'Web & Mobile • Peta GPS, Master Data, Audit Log',
-    username: 'operator1',
-    altId: '',
-  ),
-  _DemoAccountOption(
-    roleLabel: 'Kepala Sekolah',
-    subLabel: 'Monitoring sekolah & lokasi GPS seluruh kelas',
-    username: 'kepsek',
-    altId: '',
-  ),
-  _DemoAccountOption(
-    roleLabel: 'Wakil Kepala Sekolah',
-    subLabel: 'Monitoring sekolah & lokasi GPS seluruh kelas',
-    username: 'wakasek',
-    altId: '',
-  ),
-];
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -76,12 +28,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _obscure = true;
   String? _errorMsg;
   String? _downloadUrl;
-  String _selectedRoleSubtitle = kIsWeb ? 'portal absensi • web & mobile' : 'aplikasi absensi';
 
   @override
   void initState() {
     super.initState();
-    if (AppConfig.apkDownloadUrl.isNotEmpty) {
+    if (AppConfig.apkDownloadUrl.isNotEmpty &&
+        SecurityUtils.isSafeExternalUrl(AppConfig.apkDownloadUrl) &&
+        !SecurityUtils.isPlaceholderDownloadUrl(AppConfig.apkDownloadUrl)) {
       _downloadUrl = AppConfig.apkDownloadUrl;
     }
     _checkAppVersion();
@@ -91,14 +44,37 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       final data = await ApiClient.instance.get('/app-version') as Map<String, dynamic>;
       final url = data['downloadUrl']?.toString() ?? '';
-      if (url.isNotEmpty && mounted) {
+      if (url.isNotEmpty &&
+          SecurityUtils.isSafeExternalUrl(url) &&
+          !SecurityUtils.isPlaceholderDownloadUrl(url) &&
+          mounted) {
         setState(() => _downloadUrl = url);
       }
     } catch (_) {}
   }
 
+  Future<void> _openDownloadUrl() async {
+    final raw = _downloadUrl;
+    if (raw == null ||
+        !SecurityUtils.isSafeExternalUrl(raw) ||
+        SecurityUtils.isPlaceholderDownloadUrl(raw)) {
+      if (mounted) {
+        showAppSnackBar(context, 'Tautan unduhan aplikasi belum tersedia.', isError: true);
+      }
+      return;
+    }
+    final uri = Uri.tryParse(raw);
+    if (uri == null || !await canLaunchUrl(uri)) {
+      if (mounted) {
+        showAppSnackBar(context, 'Tidak dapat membuka tautan unduhan.', isError: true);
+      }
+      return;
+    }
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_loading || !_formKey.currentState!.validate()) return;
     setState(() {
       _loading = true;
       _errorMsg = null;
@@ -120,122 +96,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  void _openDemoPicker() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Pilih Akun Stakeholder Demo',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Ketuk akun di bawah untuk mengisi ID & kata sandi demo otomatis (mode demo).',
-                    style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
-                  ),
-                  const SizedBox(height: 14),
-                  ..._demoAccounts.map(
-                    (acc) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: SmpnCard(
-                        padding: const EdgeInsets.all(14),
-                        color: AppTheme.rowHighlight,
-                        borderColor: AppTheme.cardBorder,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              acc.roleLabel,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14,
-                                color: AppTheme.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              acc.subLabel,
-                              style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: [
-                                ActionChip(
-                                  backgroundColor: AppTheme.sageSoft,
-                                  side: BorderSide.none,
-                                  label: Text(
-                                    'Pakai ID: ${acc.username}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppTheme.emeraldPrimary,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  onPressed: () {
-                                    setState(() {
-                                      _usernameCtrl.text = acc.username;
-                                      _passwordCtrl.text = AppConfig.demoPassword;
-                                      _selectedRoleSubtitle = acc.roleLabel.toLowerCase();
-                                    });
-                                    Navigator.of(ctx).pop();
-                                  },
-                                ),
-                                if (acc.altId.isNotEmpty)
-                                  ActionChip(
-                                    backgroundColor: Colors.white,
-                                    side: const BorderSide(color: AppTheme.cardBorder),
-                                    label: Text(
-                                      'Pakai NIS/NIP: ${acc.altId}',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: AppTheme.textPrimary,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    onPressed: () {
-                                      setState(() {
-                                        _usernameCtrl.text = acc.altId;
-                                        _passwordCtrl.text = AppConfig.demoPassword;
-                                        _selectedRoleSubtitle = acc.roleLabel.toLowerCase();
-                                      });
-                                      Navigator.of(ctx).pop();
-                                    },
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   @override
   void dispose() {
     _usernameCtrl.dispose();
@@ -243,163 +103,288 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.pageBg,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 380),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _buildLoginCard(BuildContext context, AppPalette p) {
+    return LiquidGlassBox(
+      borderRadius: AppRadius.xl,
+      blur: 26,
+      padding: const EdgeInsets.all(28),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const LogoCrestBadge.loginHero(),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'MyAbsensi 292',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w400,
+                          color: p.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Portal Absensi siswa',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          fontSize: 12.5,
+                          color: p.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 22),
+            Divider(color: p.outlineVariant.withValues(alpha: 0.65)),
+            const SizedBox(height: 20),
+            Text(
+              'Masuk ke akun Anda',
+              style: TextStyle(
+                fontFamily: AppTheme.fontFamily,
+                fontSize: 20,
+                fontWeight: FontWeight.w400,
+                color: p.onSurface,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Gunakan username yang diberikan sekolah.',
+              style: TextStyle(
+                fontFamily: AppTheme.fontFamily,
+                fontSize: 13,
+                color: p.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'Nama pengguna',
+              style: TextStyle(
+                fontFamily: AppTheme.fontFamily,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: p.onSurface,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              controller: _usernameCtrl,
+              decoration: InputDecoration(
+                hintText: 'Username',
+                prefixIcon: Icon(
+                  Icons.person_outline_rounded,
+                  size: 20,
+                  color: p.onSurfaceVariant,
+                ),
+              ),
+              textInputAction: TextInputAction.next,
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Username wajib diisi.' : null,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Kata sandi',
+              style: TextStyle(
+                fontFamily: AppTheme.fontFamily,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: p.onSurface,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              controller: _passwordCtrl,
+              obscureText: _obscure,
+              decoration: InputDecoration(
+                hintText: 'Masukkan kata sandi',
+                prefixIcon: Icon(
+                  Icons.lock_outline_rounded,
+                  size: 20,
+                  color: p.onSurfaceVariant,
+                ),
+                suffixIcon: IconButton(
+                  onPressed: () => setState(() => _obscure = !_obscure),
+                  icon: Icon(
+                    _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                    color: p.onSurfaceVariant,
+                    size: 20,
+                  ),
+                ),
+              ),
+              onFieldSubmitted: (_) => _submit(),
+              validator: (v) =>
+                  (v == null || v.isEmpty) ? 'Kata sandi wajib diisi.' : null,
+            ),
+            if (_errorMsg != null) ...[
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: p.errorContainer,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(color: p.error.withValues(alpha: 0.35)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Kartu hero Deep Forest persis seperti Figma 01 Masuk.png
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 22),
-                      decoration: BoxDecoration(
-                        color: AppTheme.forestDark,
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'SMP Negeri 292',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            _selectedRoleSubtitle,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.78),
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 28),
-                    const Text(
-                      'Masuk',
-                      style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Gunakan akun yang diberikan sekolah.',
-                      style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
-                    ),
-                    const SizedBox(height: 22),
-                    const Text(
-                      'Nama pengguna',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextFormField(
-                      controller: _usernameCtrl,
-                      decoration: const InputDecoration(
-                        hintText: 'Username, NIS, atau NIP',
-                      ),
-                      textInputAction: TextInputAction.next,
-                      validator: (v) =>
-                          (v == null || v.trim().isEmpty) ? 'ID pengguna wajib diisi.' : null,
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Kata sandi',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextFormField(
-                      controller: _passwordCtrl,
-                      obscureText: _obscure,
-                      decoration: InputDecoration(
-                        hintText: 'Masukkan kata sandi',
-                        suffixIcon: IconButton(
-                          onPressed: () => setState(() => _obscure = !_obscure),
-                          icon: Icon(
-                            _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                            color: AppTheme.textMuted,
-                            size: 20,
-                          ),
+                    Icon(Icons.error_outline_rounded, size: 18, color: p.onErrorContainer),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _errorMsg!,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          color: p.onErrorContainer,
+                          fontSize: 13,
                         ),
                       ),
-                      onFieldSubmitted: (_) => _submit(),
-                      validator: (v) =>
-                          (v == null || v.isEmpty) ? 'Kata sandi wajib diisi.' : null,
                     ),
-                    if (_errorMsg != null) ...[
-                      const SizedBox(height: 14),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: AppTheme.roseSoft,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          _errorMsg!,
-                          style: const TextStyle(color: AppTheme.roseText, fontSize: 13),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    PrimaryActionButton(
-                      label: 'Masuk',
-                      loading: _loading,
-                      onPressed: _submit,
-                    ),
-                    if (AppConfig.demoMode) ...[
-                      const SizedBox(height: 14),
-                      Center(
-                        child: TextButton(
-                          onPressed: _openDemoPicker,
-                          child: const Text(
-                            'Pilih akun demo multi-role (6 stakeholder)',
-                            style: TextStyle(
-                              color: AppTheme.emeraldPrimary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                    if (_downloadUrl != null && _downloadUrl!.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      SecondaryActionButton(
-                        label: kIsWeb ? 'Unduh Aplikasi Android (.apk)' : 'Unduh Pembaruan APK',
-                        onPressed: () => launchUrl(
-                          Uri.parse(_downloadUrl!),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
+            ],
+            const SizedBox(height: 22),
+            PrimaryActionButton(
+              label: 'Masuk',
+              icon: Icons.login_rounded,
+              loading: _loading,
+              onPressed: _submit,
             ),
-          ),
+            if (_downloadUrl != null && _downloadUrl!.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              SecondaryActionButton(
+                label: kIsWeb ? 'Unduh Aplikasi Android (.apk)' : 'Unduh Pembaruan APK',
+                icon: Icons.download_rounded,
+                onPressed: _openDownloadUrl,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 68, 24, 32),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isDesktop = constraints.maxWidth >= 900;
+                    if (!isDesktop) {
+                      return ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        child: _buildLoginCard(context, p),
+                      );
+                    }
+
+                    return ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1040),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          // Kolom Hero Kiri (Desktop)
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 48),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  LiquidChip(
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 8,
+                                          height: 8,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: p.isDark
+                                                ? AppBrandColors.crestGold
+                                                : AppBrandColors.crestNavy,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'SISTEM ABSENSI TERPADU',
+                                          style: AppTheme.monoStyle(
+                                            context,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: p.onPrimaryContainer,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 20),
+                                  Text(
+                                    'SMP Negeri 292\nJakarta Barat',
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontFamily,
+                                      fontSize: 36,
+                                      fontWeight: FontWeight.w400,
+                                      height: 44 / 36,
+                                      letterSpacing: -0.5,
+                                      color: p.onSurface,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 440),
+                                    child: Text(
+                                      'Presensi harian berbasis geofence GPS, verifikasi foto alternatif, '
+                                      'dan pemantauan kelas secara real-time untuk siswa, wali kelas, dan operator.',
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontFamily,
+                                        fontSize: 14,
+                                        height: 22 / 14,
+                                        color: p.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          // Kolom Kartu Login Kanan
+                          SizedBox(
+                            width: 440,
+                            child: _buildLoginCard(context, p),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            // Tombol Liquid Glass Theme Switcher di kanan atas (DESIGN.md Bagian 10)
+            const Positioned(
+              top: 16,
+              right: 20,
+              child: LiquidThemeSwitcher(),
+            ),
+          ],
         ),
       ),
     );

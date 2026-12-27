@@ -55,7 +55,6 @@ class RiwayatAbsensiItem {
 
 class LokasiGpsItem {
   final int id;
-  final String nis;
   final String namaSiswa;
   final String namaKelas;
   final String statusAbsensi;
@@ -68,7 +67,6 @@ class LokasiGpsItem {
 
   const LokasiGpsItem({
     required this.id,
-    required this.nis,
     required this.namaSiswa,
     required this.namaKelas,
     required this.statusAbsensi,
@@ -83,7 +81,6 @@ class LokasiGpsItem {
   factory LokasiGpsItem.fromJson(Map<String, dynamic> json) {
     return LokasiGpsItem(
       id: (json['id'] as num).toInt(),
-      nis: json['nis'].toString(),
       namaSiswa: json['namaSiswa'].toString(),
       namaKelas: json['namaKelas'].toString(),
       statusAbsensi: json['statusAbsensi'].toString(),

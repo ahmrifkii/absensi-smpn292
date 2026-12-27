@@ -4,6 +4,9 @@ import 'package:go_router/go_router.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/liquid_glass.dart';
+import '../../core/widgets/liquid_theme_switcher.dart';
+import '../../core/widgets/smpn_logo_crest.dart';
 import '../../core/widgets/smpn_widgets.dart';
 
 class AbsensiScreen extends ConsumerStatefulWidget {
@@ -51,60 +54,69 @@ class _AbsensiScreenState extends ConsumerState<AbsensiScreen> {
   void _openKendalaOptions() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Bantuan & Pengajuan Lain',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPrimary,
-                ),
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      builder: (ctx) {
+        final p = ctx.palette;
+        return LiquidGlassBox(
+          blur: kOverlayBlur,
+          borderRadius: AppRadius.lg,
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Bantuan & Pengajuan Lain',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w400,
+                      color: p.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Pilih tindakan sesuai kondisi Anda hari ini.',
+                    style: TextStyle(fontSize: 13, color: p.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 16),
+                  PrimaryActionButton(
+                    label: 'Laporkan kendala perangkat / GPS',
+                    icon: Icons.report_problem_outlined,
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      context.push('/siswa/kendala');
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  SecondaryActionButton(
+                    label: 'Ajukan surat Sakit / Izin',
+                    icon: Icons.event_note_outlined,
+                    onPressed: () async {
+                      Navigator.of(ctx).pop();
+                      final changed = await context.push<bool>('/siswa/izin');
+                      if (changed == true) await _loadStatus();
+                    },
+                  ),
+                ],
               ),
-              const SizedBox(height: 6),
-              const Text(
-                'Pilih tindakan sesuai kondisi Anda hari ini.',
-                style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
-              ),
-              const SizedBox(height: 16),
-              PrimaryActionButton(
-                label: 'Laporkan kendala perangkat / GPS',
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  context.push('/siswa/kendala');
-                },
-              ),
-              const SizedBox(height: 10),
-              SecondaryActionButton(
-                label: 'Ajukan surat Sakit / Izin',
-                onPressed: () async {
-                  Navigator.of(ctx).pop();
-                  final changed = await context.push<bool>('/siswa/izin');
-                  if (changed == true) await _loadStatus();
-                },
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final user = ref.watch(authProvider).user;
 
     if (_loading) {
-      return const Center(child: CircularProgressIndicator(color: AppTheme.emeraldPrimary));
+      return Center(child: CircularProgressIndicator(color: p.primary));
     }
 
     final status = _today?['status']?.toString() ?? 'BELUM_ABSEN';
@@ -117,192 +129,202 @@ class _AbsensiScreenState extends ConsumerState<AbsensiScreen> {
     final isFinal =
         status == 'HADIR' || status == 'TELAT' || status == 'SAKIT' || status == 'IZIN';
 
+    String heroStatusKey = status;
     String heroPillLabel = AppTheme.statusLabel(status).toUpperCase();
-    Color heroPillBg = AppTheme.forestSidebarActive;
-    Color heroPillFg = Colors.white;
     String heroHeadline = 'Mulai hari dengan hadir.';
 
     if (fotoPending) {
+      heroStatusKey = 'PENDING';
       heroPillLabel = 'MENUNGGU';
-      heroPillBg = AppTheme.amberSoft;
-      heroPillFg = AppTheme.amberText;
       heroHeadline = 'Pengajuan foto sedang diperiksa.';
     } else if (status == 'HADIR') {
-      heroPillBg = AppTheme.sageSoft;
-      heroPillFg = AppTheme.emeraldPrimary;
       heroHeadline = 'Kehadiran tercatat ($jamAbsen WIB).';
     } else if (status == 'TELAT') {
-      heroPillBg = AppTheme.amberSoft;
-      heroPillFg = AppTheme.amberText;
       heroHeadline = 'Tercatat terlambat ($jamAbsen WIB).';
     } else if (status == 'SAKIT' || status == 'IZIN') {
-      heroPillBg = AppTheme.infoBlueSoft;
-      heroPillFg = AppTheme.infoBlueText;
       heroHeadline = 'Status hari ini: ${AppTheme.statusLabel(status)}.';
     } else if (status == 'ALPA') {
-      heroPillBg = AppTheme.roseSoft;
-      heroPillFg = AppTheme.roseText;
       heroHeadline = 'Batas waktu absensi hari ini berakhir.';
     } else if (!hariEfektif) {
       heroHeadline = 'Hari non-efektif ($ketNonEfektif).';
     }
 
+    final heroStyle = AppTheme.statusStyle(context, heroStatusKey);
     final now = DateTime.now();
     final firstName = namaDepan(user?.nama ?? 'Siswa');
     final initials = inisialNama(user?.nama ?? 'Siswa');
 
     return RefreshIndicator(
-      color: AppTheme.emeraldPrimary,
+      color: p.primary,
       onRefresh: _loadStatus,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
         children: [
-          // Header Sekolah + Avatar sesuai Murid • 02 Beranda.png
+          // Header: Logo Medallion SMPN 292 (kiri) + Theme Switcher & Avatar (kanan)
           Row(
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppTheme.emeraldPrimary,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                alignment: Alignment.center,
-                child: const Text(
-                  '292',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
+              const LogoCrestBadge.mobileHeader(),
+              const SizedBox(width: 10),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'SMP Negeri 292',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textPrimary,
+                        fontWeight: FontWeight.w600,
+                        color: p.onSurface,
                       ),
                     ),
                     Text(
                       'Jakarta Barat',
-                      style: TextStyle(fontSize: 12.5, color: AppTheme.textMuted),
+                      style: TextStyle(fontSize: 12, color: p.onSurfaceVariant),
                     ),
                   ],
                 ),
               ),
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: AppTheme.sageSoft,
+              const LiquidThemeSwitcher(),
+              const SizedBox(width: 8),
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: p.secondaryContainer,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: p.isDark
+                        ? AppBrandColors.crestGold.withValues(alpha: 0.45)
+                        : AppBrandColors.crestNavy.withValues(alpha: 0.25),
+                  ),
+                ),
+                alignment: Alignment.center,
                 child: Text(
                   initials,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.emeraldPrimary,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: p.onSecondaryContainer,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 14),
 
           Text(
             '${greetingByHour(now.hour)}, $firstName',
-            style: const TextStyle(
-              fontSize: 25,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textPrimary,
-              height: 1.15,
+            style: TextStyle(
+              fontFamily: AppTheme.fontFamily,
+              fontSize: 26,
+              fontWeight: FontWeight.w400,
+              height: 32 / 26,
+              letterSpacing: -0.25,
+              color: p.onSurface,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
             formatTanggalLengkapStr(tanggalStr),
-            style: const TextStyle(fontSize: 13.5, color: AppTheme.textMuted),
+            style: TextStyle(fontSize: 13, color: p.onSurfaceVariant),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 12),
 
-          // Hero Card Deep Forest sesuai Murid • 02 Beranda.png
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: AppTheme.forestDark,
-              borderRadius: BorderRadius.circular(20),
-            ),
+          // Hero Card Status Royal Sapphire Liquid Glass
+          LiquidGlassBox(
+            borderRadius: AppRadius.lg,
+            padding: const EdgeInsets.all(16),
+            borderColor: heroStyle.border,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                StatusPill(
-                  label: heroPillLabel,
-                  bg: heroPillBg,
-                  fg: heroPillFg,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    StatusPill.fromStatus(
+                      heroStatusKey,
+                      labelOverride: heroPillLabel,
+                      showDot: true,
+                    ),
+                    Text(
+                      'Kelas ${user?.siswaNamaKelas ?? '-'}',
+                      style: AppTheme.monoStyle(
+                        context,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: p.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 14),
                 Text(
                   heroHeadline,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 21,
-                    fontWeight: FontWeight.w700,
-                    height: 1.25,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'Kelas ${user?.siswaNamaKelas ?? '-'} • NIS ${user?.nis ?? '-'}',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.78),
-                    fontSize: 13,
+                    fontFamily: AppTheme.fontFamily,
+                    color: p.onSurface,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w400,
+                    height: 28 / 20,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 14),
 
-          const Text(
+          Text(
             'Absensi hari ini',
             style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: p.onSurface,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
 
           SmpnCard(
+            radius: AppRadius.lg,
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                const Icon(
-                  Icons.location_on_outlined,
-                  color: AppTheme.emeraldPrimary,
-                  size: 26,
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: p.secondaryContainer,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: p.isDark
+                          ? AppBrandColors.crestGold.withValues(alpha: 0.4)
+                          : p.primary.withValues(alpha: 0.2),
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.location_on_outlined,
+                    color: p.isDark ? AppBrandColors.crestGold : p.primary,
+                    size: 22,
+                  ),
                 ),
                 const SizedBox(width: 14),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         'Gunakan lokasi sekolah',
                         style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: p.onSurface,
                         ),
                       ),
-                      SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Text(
                         'Foto tidak diperlukan untuk absen GPS.',
-                        style: TextStyle(fontSize: 12.5, color: AppTheme.textMuted),
+                        style: TextStyle(fontSize: 12.5, color: p.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -314,6 +336,7 @@ class _AbsensiScreenState extends ConsumerState<AbsensiScreen> {
 
           PrimaryActionButton(
             label: 'Absen dengan GPS',
+            icon: Icons.my_location_rounded,
             onPressed: (!hariEfektif || isFinal || fotoPending)
                 ? null
                 : () {
@@ -327,6 +350,7 @@ class _AbsensiScreenState extends ConsumerState<AbsensiScreen> {
           const SizedBox(height: 10),
           SecondaryActionButton(
             label: 'Ajukan dengan foto',
+            icon: Icons.photo_camera_outlined,
             onPressed: (!hariEfektif || isFinal || fotoPending)
                 ? null
                 : () async {
@@ -334,11 +358,11 @@ class _AbsensiScreenState extends ConsumerState<AbsensiScreen> {
                     if (changed == true) await _loadStatus();
                   },
           ),
-          const SizedBox(height: 10),
-          const Center(
+          const SizedBox(height: 8),
+          Center(
             child: Text(
               'Alternatif foto perlu persetujuan admin/guru.',
-              style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+              style: TextStyle(fontSize: 12, color: p.onSurfaceVariant),
             ),
           ),
 
@@ -347,42 +371,48 @@ class _AbsensiScreenState extends ConsumerState<AbsensiScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppTheme.roseSoft,
-                borderRadius: BorderRadius.circular(12),
+                color: p.errorContainer,
+                borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: Text(
                 _errorMsg!,
-                style: const TextStyle(color: AppTheme.roseText, fontSize: 13),
+                style: TextStyle(color: p.onErrorContainer, fontSize: 13),
               ),
             ),
           ],
 
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           SmpnCard(
-            color: AppTheme.oliveSoft,
-            borderColor: const Color(0xFFD6E2CD),
+            radius: AppRadius.lg,
             padding: const EdgeInsets.all(16),
             onTap: _openKendalaOptions,
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Text(
-                  'Ada kendala lain?',
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textPrimary,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Ada kendala lain?',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: p.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Laporkan kendala atau hubungi wali kelas',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w400,
+                          color: p.primary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                SizedBox(height: 4),
-                Text(
-                  'Laporkan kendala atau hubungi wali kelas →',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.emeraldPrimary,
-                  ),
-                ),
+                Icon(Icons.chevron_right_rounded, color: p.primary, size: 22),
               ],
             ),
           ),

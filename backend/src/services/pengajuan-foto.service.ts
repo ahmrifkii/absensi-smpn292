@@ -168,8 +168,14 @@ export async function ajukanFotoAlternatif(
   if (result.recipientIds.length > 0) {
     await sendPushNotificationsBestEffort(
       result.recipientIds,
-      'Pengajuan Foto Baru',
-      `${ctx.nama} mengajukan absensi alternatif foto.`
+      'Pengajuan Foto (GPS Error)',
+      `${ctx.nama} mengajukan absensi alternatif foto.`,
+      {
+        referensiTipe: 'PENGAJUAN_FOTO',
+        referensiId: result.created.id,
+        url: '/#/wali?tab=antrean',
+        tag: `foto-${result.created.id}`,
+      }
     );
   }
 
@@ -210,7 +216,6 @@ export async function listAntreanFoto(
   return items.map((item) => ({
     id: item.id,
     siswaId: item.siswaId,
-    nis: item.siswa.nis,
     namaSiswa: item.siswa.pengguna.nama,
     kelasId: item.siswa.kelas.id,
     namaKelas: item.siswa.kelas.namaKelas,
@@ -262,7 +267,6 @@ export async function getDetailPengajuanFoto(ctx: AuthUserContext, pengajuanFoto
   return {
     id: item.id,
     siswaId: item.siswaId,
-    nis: item.siswa.nis,
     namaSiswa: item.siswa.pengguna.nama,
     kelasId: item.siswa.kelasId,
     namaKelas: item.siswa.kelas.namaKelas,

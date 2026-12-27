@@ -17,7 +17,6 @@ interface CachedAuthUser {
   tokenVersion: number;
   mustChangePassword: boolean;
   siswaId?: number;
-  nis?: string;
   siswaKelasId?: number;
   siswaDeviceId?: string | null;
   waliKelasId?: number;
@@ -47,7 +46,7 @@ async function fetchFullAuthUser(penggunaId: number): Promise<CachedAuthUser | n
     where: { id: penggunaId },
     select: {
       ...baseUserSelect,
-      siswa: { select: { id: true, nis: true, kelasId: true, deviceId: true } },
+      siswa: { select: { id: true, kelasId: true, deviceId: true } },
       waliKelas: { select: { id: true, kelas: { select: { id: true } } } },
       adminPenugasan: { select: { kelasId: true } },
     },
@@ -62,7 +61,6 @@ async function fetchFullAuthUser(penggunaId: number): Promise<CachedAuthUser | n
     tokenVersion: user.tokenVersion,
     mustChangePassword: user.mustChangePassword,
     siswaId: user.siswa?.id,
-    nis: user.siswa?.nis,
     siswaKelasId: user.siswa?.kelasId,
     siswaDeviceId: user.siswa?.deviceId ?? null,
     waliKelasId: user.waliKelas?.id,
@@ -81,7 +79,7 @@ async function loadAuthUserFromDb(penggunaId: number, roleHint: Role): Promise<C
       where: { id: penggunaId },
       select: {
         ...baseUserSelect,
-        siswa: { select: { id: true, nis: true, kelasId: true, deviceId: true } },
+        siswa: { select: { id: true, kelasId: true, deviceId: true } },
       },
     });
     if (!user) return null;
@@ -95,7 +93,6 @@ async function loadAuthUserFromDb(penggunaId: number, roleHint: Role): Promise<C
       tokenVersion: user.tokenVersion,
       mustChangePassword: user.mustChangePassword,
       siswaId: user.siswa?.id,
-      nis: user.siswa?.nis,
       siswaKelasId: user.siswa?.kelasId,
       siswaDeviceId: user.siswa?.deviceId ?? null,
       adminKelasIds: [],
@@ -228,7 +225,6 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
       username: user.username,
       role: user.role,
       siswaId: user.siswaId,
-      nis: user.nis,
       siswaKelasId: user.siswaKelasId,
       siswaDeviceId: user.siswaDeviceId,
       waliKelasId: user.waliKelasId,

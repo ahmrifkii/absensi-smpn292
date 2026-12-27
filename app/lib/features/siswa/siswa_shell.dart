@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/widgets/smpn_widgets.dart';
 import 'absensi_screen.dart';
 import 'gps_validasi_screen.dart';
@@ -31,19 +30,22 @@ class _SiswaShellState extends ConsumerState<SiswaShell> {
       RiwayatScreen(
         onGoHome: () => setState(() => _index = 0),
       ),
-      SiswaProfilScreen(
-        onOpenGps: () => setState(() => _index = 1),
-        onOpenRiwayat: () => setState(() => _index = 2),
-      ),
+      const SiswaProfilScreen(),
     ];
 
     return MobileFrameWrapper(
       child: Scaffold(
-        backgroundColor: AppTheme.pageBg,
+        backgroundColor: Colors.transparent,
         body: SafeArea(child: pages[_index]),
         bottomNavigationBar: FigmaBottomNav(
           currentIndex: _index,
           labels: const ['Beranda', 'Absensi', 'Riwayat', 'Profil'],
+          icons: const [
+            Icons.home_rounded,
+            Icons.location_on_rounded,
+            Icons.history_rounded,
+            Icons.person_rounded,
+          ],
           onTap: (v) => setState(() => _index = v),
         ),
       ),

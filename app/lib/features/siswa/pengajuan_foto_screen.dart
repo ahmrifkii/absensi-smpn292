@@ -6,6 +6,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/network/api_client.dart';
+import '../../core/security/security_utils.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/smpn_widgets.dart';
 
@@ -22,24 +23,26 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
   String _capturedFileName = 'wajah.jpg';
   String _capturedContentType = 'image/jpeg';
   final _alasanCtrl = TextEditingController();
-  bool _cameraStarted = false;
+  bool _capturing = false;
   bool _initializingCamera = false;
   bool _submitting = false;
   bool _submitted = false;
   String? _submittedTime;
   String? _submittedDate;
   String? _errorMsg;
-  final String _idempotencyKey = const Uuid().v4();
+  String _idempotencyKey = const Uuid().v4();
 
   Future<void> _openCamera() async {
+    if (_initializingCamera || _cameraController != null || _submitting) return;
+    CameraController? pending;
     setState(() {
-      _cameraStarted = true;
       _initializingCamera = true;
       _errorMsg = null;
     });
 
     try {
       final cameras = await availableCameras();
+      if (!mounted) return;
       if (cameras.isEmpty) {
         if (mounted) {
           setState(() {
@@ -56,10 +59,12 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
       );
 
       final ctrl = CameraController(front, ResolutionPreset.medium, enableAudio: false);
+      pending = ctrl;
       await ctrl.initialize();
       if (mounted) {
         setState(() {
           _cameraController = ctrl;
+          pending = null;
           _initializingCamera = false;
         });
       }
@@ -71,12 +76,15 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
               'Izin kamera tidak tersedia. Di HP Android pastikan izin kamera aktif, atau pilih file foto jika uji coba dari komputer.';
         });
       }
+    } finally {
+      await pending?.dispose();
     }
   }
 
   Future<void> _capturePhoto() async {
     final ctrl = _cameraController;
-    if (ctrl == null || !ctrl.value.isInitialized) return;
+    if (_capturing || ctrl == null || !ctrl.value.isInitialized) return;
+    setState(() => _capturing = true);
 
     try {
       final xfile = await ctrl.takePicture();
@@ -94,14 +102,23 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
 
       if (mounted) {
         setState(() {
+          _cameraController = null;
           _capturedBytes = finalBytes;
           _capturedFileName = 'wajah.jpg';
           _capturedContentType = 'image/jpeg';
           _errorMsg = null;
         });
+        await ctrl.dispose();
       }
     } catch (e) {
-      if (mounted) setState(() => _errorMsg = 'Gagal mengambil foto: $e');
+      if (kDebugMode) {
+        debugPrint('[PengajuanFotoScreen] Capture error: $e');
+      }
+      if (mounted) {
+        setState(() => _errorMsg = 'Gagal mengambil foto dari kamera. Silakan coba lagi.');
+      }
+    } finally {
+      if (mounted) setState(() => _capturing = false);
     }
   }
 
@@ -109,26 +126,49 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
     final res = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['jpg', 'jpeg', 'png'],
+      withData: false,
+    );
+    if (!mounted || res == null || res.files.isEmpty) return;
+    final picked = res.files.first;
+    if (picked.size > SecurityUtils.defaultMaxUploadBytes) {
+      setState(() => _errorMsg = 'Ukuran berkas terlalu besar (maksimal 5 MB).');
+      return;
+    }
+
+    // Baca bytes setelah lolos batas ukuran untuk mencegah OOM.
+    final withBytes = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['jpg', 'jpeg', 'png'],
       withData: true,
     );
-    if (res != null && res.files.isNotEmpty && res.files.first.bytes != null) {
-      final picked = res.files.first;
-      final isPng = picked.name.toLowerCase().endsWith('.png');
+    if (!mounted || withBytes == null || withBytes.files.isEmpty) return;
+    final file = withBytes.files.first;
+    if (file.bytes == null) return;
+    try {
+      final validated = SecurityUtils.validateUploadedFile(
+        fileName: file.name,
+        bytes: file.bytes!,
+        allowedExtensions: const {'jpg', 'jpeg', 'png'},
+      );
       setState(() {
-        _capturedBytes = picked.bytes!;
-        _capturedFileName = isPng ? 'wajah.png' : 'wajah.jpg';
-        _capturedContentType = isPng ? 'image/png' : 'image/jpeg';
+        _capturedBytes = file.bytes!;
+        _capturedFileName = validated.safeFileName;
+        _capturedContentType = validated.contentType;
         _errorMsg = null;
       });
+    } on FormatException catch (e) {
+      setState(() => _errorMsg = e.message);
     }
   }
 
   Future<void> _submit() async {
+    if (_submitting || _capturing) return;
+    final alasan = _alasanCtrl.text.trim();
     if (_capturedBytes == null) {
       setState(() => _errorMsg = 'Ambil foto wajah langsung dari kamera terlebih dahulu.');
       return;
     }
-    if (_alasanCtrl.text.trim().length < 5) {
+    if (alasan.length < 5) {
       setState(() => _errorMsg = 'Alasan wajib diisi minimal 5 karakter.');
       return;
     }
@@ -146,12 +186,14 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
         contentType: _capturedContentType,
       );
 
+      if (!mounted) return;
       final created = await ApiClient.instance.post('/pengajuan-foto', data: {
         'fotoPath': path,
-        'alasan': _alasanCtrl.text.trim(),
+        'alasan': alasan,
         'kunciPermintaan': _idempotencyKey,
       }) as Map<String, dynamic>;
 
+      _idempotencyKey = const Uuid().v4();
       if (mounted) {
         setState(() {
           _submitted = true;
@@ -159,8 +201,16 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
           _submittedDate = formatTanggalLengkapStr(created['tanggal']?.toString());
         });
       }
+    } on ApiException catch (e) {
+      if (e.code != 'NETWORK_ERROR') {
+        _idempotencyKey = const Uuid().v4();
+      }
+      if (mounted) setState(() => _errorMsg = e.message);
     } catch (e) {
-      if (mounted) setState(() => _errorMsg = e.toString());
+      _idempotencyKey = const Uuid().v4();
+      if (mounted) {
+        setState(() => _errorMsg = SecurityUtils.sanitizeUserFacingError(e));
+      }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -175,11 +225,12 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+
     if (_submitted) {
-      // Layar Murid • 08 Menunggu keputusan.png
       return MobileFrameWrapper(
         child: Scaffold(
-          backgroundColor: AppTheme.pageBg,
+          backgroundColor: Colors.transparent,
           body: SafeArea(
             child: Column(
               children: [
@@ -196,52 +247,49 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
                         child: Container(
                           width: 88,
                           height: 88,
-                          decoration: const BoxDecoration(
-                            color: AppTheme.amberSoft,
+                          decoration: BoxDecoration(
+                            color: p.warningContainer,
                             shape: BoxShape.circle,
+                            border: Border.all(color: p.warning.withValues(alpha: 0.45)),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.access_time_rounded,
-                            color: AppTheme.amberText,
+                            color: p.onWarningContainer,
                             size: 38,
                           ),
                         ),
                       ),
                       const SizedBox(height: 18),
-                      const Center(
+                      Center(
                         child: Text(
                           'Menunggu persetujuan',
                           style: TextStyle(
-                            fontSize: 23,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w400,
+                            color: p.onSurface,
                           ),
                         ),
                       ),
                       const SizedBox(height: 8),
-                      const Center(
+                      Center(
                         child: Text(
                           'Pengajuan sudah terkirim. Admin/guru akan memeriksa foto dan alasan Anda.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 13, color: AppTheme.textMuted, height: 1.45),
+                          style: TextStyle(fontSize: 13, color: p.onSurfaceVariant, height: 1.45),
                         ),
                       ),
-                      const SizedBox(height: 22),
+                      const SizedBox(height: 20),
                       SmpnCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const StatusPill(
-                              label: 'MENUNGGU',
-                              bg: AppTheme.amberSoft,
-                              fg: AppTheme.amberText,
-                            ),
+                            const StatusPill.fromStatus('PENDING', uppercase: true, showDot: true),
                             const SizedBox(height: 14),
-                            _kvRow('Metode', 'Foto alternatif'),
+                            _kvRow(context, 'Metode', 'Foto alternatif', isMono: false),
                             const SizedBox(height: 10),
-                            _kvRow('Dikirim', '${_submittedTime ?? '-'} WIB'),
+                            _kvRow(context, 'Dikirim', '${_submittedTime ?? '-'} WIB', isMono: true),
                             const SizedBox(height: 10),
-                            _kvRow('Kehadiran', 'Belum disahkan'),
+                            _kvRow(context, 'Kehadiran', 'Belum disahkan', isMono: false),
                           ],
                         ),
                       ),
@@ -249,15 +297,15 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: AppTheme.mutedSurface,
-                          borderRadius: BorderRadius.circular(14),
+                          color: p.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Tidak perlu mengirim ulang.\nHasil keputusan akan muncul di riwayat.',
-                          style: TextStyle(fontSize: 12.5, color: AppTheme.textMuted, height: 1.45),
+                          style: TextStyle(fontSize: 12.5, color: p.onSurfaceVariant, height: 1.45),
                         ),
                       ),
-                      const SizedBox(height: 22),
+                      const SizedBox(height: 20),
                       PrimaryActionButton(
                         label: 'Kembali ke beranda',
                         onPressed: () => context.pop(true),
@@ -272,9 +320,13 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
       );
     }
 
+    final cameraActive = _capturedBytes == null &&
+        _cameraController != null &&
+        _cameraController!.value.isInitialized;
+
     return MobileFrameWrapper(
       child: Scaffold(
-        backgroundColor: AppTheme.pageBg,
+        backgroundColor: Colors.transparent,
         body: SafeArea(
           child: Column(
             children: [
@@ -288,38 +340,36 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                   children: [
                     if (_capturedBytes == null) ...[
-                      // Banner amber persis seperti 06 Form foto.png
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: AppTheme.amberSoft,
-                          borderRadius: BorderRadius.circular(14),
+                          color: p.warningContainer,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          border: Border.all(color: p.warning.withValues(alpha: 0.35)),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Foto tidak langsung dihitung hadir.\nTunggu persetujuan admin/guru.',
                           style: TextStyle(
                             fontSize: 13,
-                            color: AppTheme.amberText,
+                            color: p.onWarningContainer,
                             fontWeight: FontWeight.w500,
                             height: 1.45,
                           ),
                         ),
                       ),
                       const SizedBox(height: 18),
-                      const Text(
+                      Text(
                         'Foto wajah',
                         style: TextStyle(
                           fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textPrimary,
+                          fontWeight: FontWeight.w600,
+                          color: p.onSurface,
                         ),
                       ),
                       const SizedBox(height: 10),
-                      if (_cameraStarted &&
-                          _cameraController != null &&
-                          _cameraController!.value.isInitialized) ...[
+                      if (cameraActive) ...[
                         ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           child: AspectRatio(
                             aspectRatio: _cameraController!.value.aspectRatio,
                             child: CameraPreview(_cameraController!),
@@ -328,59 +378,62 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
                         const SizedBox(height: 12),
                         PrimaryActionButton(
                           label: 'Ambil foto wajah',
-                          onPressed: _capturePhoto,
+                          icon: Icons.camera_alt_outlined,
+                          onPressed: _capturing ? null : _capturePhoto,
                         ),
                       ] else ...[
                         SmpnCard(
                           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
                           child: Column(
                             children: [
-                              const Icon(
-                                Icons.photo_camera_outlined,
-                                size: 32,
-                                color: AppTheme.emeraldPrimary,
+                              Container(
+                                width: 56,
+                                height: 56,
+                                decoration: BoxDecoration(
+                                  color: p.primaryContainer,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.photo_camera_outlined,
+                                  size: 28,
+                                  color: p.primary,
+                                ),
                               ),
-                              const SizedBox(height: 10),
-                              const Text(
+                              const SizedBox(height: 12),
+                              Text(
                                 'Ambil foto wajah Anda',
                                 style: TextStyle(
                                   fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.textPrimary,
+                                  fontWeight: FontWeight.w600,
+                                  color: p.onSurface,
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              const Text(
+                              Text(
                                 'Pastikan wajah terlihat dengan jelas.',
-                                style: TextStyle(fontSize: 12.5, color: AppTheme.textMuted),
+                                style: TextStyle(fontSize: 12.5, color: p.onSurfaceVariant),
                               ),
-                              const SizedBox(height: 14),
+                              const SizedBox(height: 16),
                               if (_initializingCamera)
-                                const CircularProgressIndicator(color: AppTheme.emeraldPrimary)
+                                CircularProgressIndicator(color: p.primary)
                               else
                                 Wrap(
                                   spacing: 10,
                                   runSpacing: 8,
                                   alignment: WrapAlignment.center,
                                   children: [
-                                    InkWell(
-                                      onTap: _openCamera,
-                                      borderRadius: BorderRadius.circular(999),
-                                      child: const StatusPill(
-                                        label: 'Buka kamera',
-                                        bg: AppTheme.sageSoft,
-                                        fg: AppTheme.emeraldPrimary,
-                                      ),
+                                    FilledButton.tonalIcon(
+                                      onPressed: _openCamera,
+                                      icon: const Icon(Icons.videocam_outlined, size: 18),
+                                      label: const Text('Buka kamera'),
+                                      style: FilledButton.styleFrom(shape: const StadiumBorder()),
                                     ),
                                     if (kIsWeb)
-                                      InkWell(
-                                        onTap: _pickFileFallback,
-                                        borderRadius: BorderRadius.circular(999),
-                                        child: const StatusPill(
-                                          label: 'Pilih file (Web)',
-                                          bg: AppTheme.mutedSurface,
-                                          fg: AppTheme.textPrimary,
-                                        ),
+                                      OutlinedButton.icon(
+                                        onPressed: _pickFileFallback,
+                                        icon: const Icon(Icons.upload_file_rounded, size: 18),
+                                        label: const Text('Pilih file (Web)'),
+                                        style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
                                       ),
                                   ],
                                 ),
@@ -389,11 +442,10 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
                         ),
                       ],
                     ] else ...[
-                      // Preview foto siap kirim seperti 07 Foto dan alasan siap dikirim.png
                       Stack(
                         children: [
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(18),
+                            borderRadius: BorderRadius.circular(AppRadius.lg),
                             child: Image.memory(
                               _capturedBytes!,
                               height: 200,
@@ -407,15 +459,15 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                               decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(999),
+                                color: Colors.black.withValues(alpha: 0.5),
+                                borderRadius: BorderRadius.circular(AppRadius.full),
                               ),
                               child: const Text(
                                 'Foto siap',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.textPrimary,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
                                 ),
                               ),
                             ),
@@ -423,42 +475,43 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
                         ],
                       ),
                     ],
-                    const SizedBox(height: 20),
-                    const Text(
+                    const SizedBox(height: 18),
+                    Text(
                       'Alasan menggunakan foto',
                       style: TextStyle(
                         fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textPrimary,
+                        fontWeight: FontWeight.w600,
+                        color: p.onSurface,
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     TextField(
                       controller: _alasanCtrl,
+                      enabled: !_submitting,
                       maxLines: 3,
                       decoration: const InputDecoration(
                         hintText:
                             'Contoh: GPS belum bisa membaca lokasi meskipun saya di sekolah.',
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     Text(
                       _capturedBytes == null
                           ? 'Foto hanya dapat dilihat oleh Anda dan petugas pemeriksa yang berwenang.'
                           : 'Admin/guru memeriksa foto dan alasan sebelum kehadiran disahkan.',
-                      style: const TextStyle(fontSize: 12.5, color: AppTheme.textMuted, height: 1.45),
+                      style: TextStyle(fontSize: 12.5, color: p.onSurfaceVariant, height: 1.45),
                     ),
                     if (_errorMsg != null) ...[
                       const SizedBox(height: 12),
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: AppTheme.roseSoft,
-                          borderRadius: BorderRadius.circular(12),
+                          color: p.errorContainer,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                         ),
                         child: Text(
                           _errorMsg!,
-                          style: const TextStyle(color: AppTheme.roseText, fontSize: 13),
+                          style: TextStyle(color: p.onErrorContainer, fontSize: 13),
                         ),
                       ),
                     ],
@@ -466,19 +519,22 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
                     PrimaryActionButton(
                       label: 'Kirim pengajuan',
                       loading: _submitting,
-                      onPressed: _submit,
+                      glow: !cameraActive,
+                      onPressed: _capturing ? null : _submit,
                     ),
                     const SizedBox(height: 10),
                     if (_capturedBytes != null)
                       SecondaryActionButton(
                         label: 'Ambil ulang foto',
-                        onPressed: () => setState(() => _capturedBytes = null),
+                        onPressed: _submitting || _capturing
+                            ? null
+                            : () => setState(() => _capturedBytes = null),
                       )
                     else
-                      const Center(
+                      Center(
                         child: Text(
                           'Waktu pengajuan dicatat saat diterima server.',
-                          style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                          style: TextStyle(fontSize: 12, color: p.onSurfaceVariant),
                         ),
                       ),
                   ],
@@ -491,18 +547,26 @@ class _PengajuanFotoScreenState extends State<PengajuanFotoScreen> {
     );
   }
 
-  Widget _kvRow(String label, String value) {
+  Widget _kvRow(BuildContext context, String label, String value, {bool isMono = false}) {
+    final p = context.palette;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(fontSize: 13, color: AppTheme.textMuted)),
+        Text(label, style: TextStyle(fontSize: 13, color: p.onSurfaceVariant)),
         Text(
           value,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.textPrimary,
-          ),
+          style: isMono
+              ? AppTheme.monoStyle(
+                  context,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: p.onSurface,
+                )
+              : TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: p.onSurface,
+                ),
         ),
       ],
     );

@@ -6,7 +6,6 @@ export interface AuthUserContext {
   username: string;
   role: Role;
   siswaId?: number;
-  nis?: string;
   siswaKelasId?: number;
   waliKelasId?: number;
   waliKelasKelasId?: number;

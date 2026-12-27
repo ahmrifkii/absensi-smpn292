@@ -26,15 +26,36 @@ Satu codebase Flutter ini menghasilkan:
    ```
 4. **Jalankan di Browser (Mode Web Operator):**
    ```powershell
-   flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:3000/api
+   flutter run -d chrome --dart-define=API_BASE_URL=https://backend-amber-five-31.vercel.app/api
    ```
 5. **Jalankan / Build APK Android:**
-   - Untuk emulator Android yang terhubung ke backend lokal (`localhost:3000`), gunakan `10.0.2.2`:
+   - Untuk APK rilis (terhubung ke backend produksi Vercel & database Supabase):
      ```powershell
-     flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000/api
-     ```
-   - Untuk APK rilis (mengarah ke backend Vercel):
-     ```powershell
-     flutter build apk --release --dart-define=API_BASE_URL=https://<backend-anda>.vercel.app/api
+     flutter build apk --release --dart-define=API_BASE_URL=https://backend-amber-five-31.vercel.app/api --dart-define=PREVIEW_MODE=false
      ```
      Hasil APK berada di `build/app/outputs/flutter-apk/app-release.apk`.
+
+---
+
+## Hardening Keamanan Android (Wajib untuk Rilis APK)
+
+1. **`android/app/src/main/AndroidManifest.xml`:**
+   Tambahkan atribut keamanan berikut pada tag `<application>`:
+   ```xml
+   android:usesCleartextTraffic="false"
+   android:allowBackup="false"
+   android:fullBackupContent="false"
+   android:networkSecurityConfig="@xml/network_security_config"
+   ```
+2. **`android/app/src/main/res/xml/network_security_config.xml`:**
+   ```xml
+   <?xml version="1.0" encoding="utf-8"?>
+   <network-security-config>
+     <base-config cleartextTrafficPermitted="false" />
+   </network-security-config>
+   ```
+3. **`MainActivity.kt` (Layar Sensitif):**
+   Aktifkan `FLAG_SECURE` untuk mencegah tangkapan layar pada tampilan verifikasi foto wajah siswa dan reset kata sandi:
+   ```kotlin
+   window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+   ```

@@ -21,10 +21,13 @@ router.use(requireRoles(Role.OPERATOR));
 
 router.get('/pengguna', asyncHandler(masterController.getPengguna));
 router.post('/pengguna', asyncHandler(masterController.postPengguna));
+router.patch('/pengguna/:id', asyncHandler(masterController.patchPengguna));
 router.patch('/pengguna/:id/status', asyncHandler(masterController.patchStatusPengguna));
 router.post('/pengguna/:id/reset-password', asyncHandler(masterController.postResetPassword));
+router.post('/pengguna/:id/hapus', asyncHandler(masterController.postHapusPengguna));
 
 router.post('/kelas', asyncHandler(masterController.postKelas));
+router.put('/kelas/:id/wali', asyncHandler(masterController.putWaliKelas));
 router.get('/siswa', asyncHandler(masterController.getSiswa));
 router.post('/siswa', asyncHandler(masterController.postSiswa));
 router.post('/siswa/:id/reset-device', asyncHandler(masterController.postResetDevice));

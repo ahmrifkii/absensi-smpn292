@@ -62,7 +62,6 @@ export async function getDashboardKelas(ctx: AuthUserContext, tanggalStr?: strin
           where: { kelasId: ctx.waliKelasKelasId, pengguna: { isActive: true } },
           select: {
             id: true,
-            nis: true,
             pengguna: { select: { nama: true } },
             absensi: {
               where: { tanggal: targetDateUtc },
@@ -89,7 +88,7 @@ export async function getDashboardKelas(ctx: AuthUserContext, tanggalStr?: strin
               take: 1,
             },
           },
-          orderBy: { nis: 'asc' },
+          orderBy: [{ pengguna: { nama: 'asc' } }, { id: 'asc' }],
         })
       : prisma.siswa.findMany({
           where: { kelasId: ctx.waliKelasKelasId, pengguna: { isActive: true } },
@@ -109,7 +108,6 @@ export async function getDashboardKelas(ctx: AuthUserContext, tanggalStr?: strin
   const daftarSiswa = effectiveInfo.effective
     ? (siswaList as Array<{
         id: number;
-        nis: string;
         pengguna: { nama: string };
         absensi: Array<{
           status: StatusAbsensi;
@@ -136,7 +134,6 @@ export async function getDashboardKelas(ctx: AuthUserContext, tanggalStr?: strin
 
         return {
           siswaId: s.id,
-          nis: s.nis,
           nama: s.pengguna.nama,
           status,
           jamAbsen: showJam ? formatTimeWib(abs?.jamAbsen) : null,

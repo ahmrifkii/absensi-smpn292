@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/network/api_client.dart';
+import '../../core/security/security_utils.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/smpn_widgets.dart';
 
 class VerifikasiIzinScreen extends StatefulWidget {
@@ -15,6 +17,33 @@ class _VerifikasiIzinScreenState extends State<VerifikasiIzinScreen> {
   List<dynamic> _items = [];
   bool _loading = true;
   String? _error;
+
+  String _labelJenisBukti(String? raw) {
+    switch (raw) {
+      case 'SURAT_DOKTER':
+        return 'Surat Dokter';
+      case 'SURAT_RAWAT_INAP':
+        return 'Surat Rawat Inap';
+      case 'SURAT_ORTU_WALI':
+        return 'Surat Orang Tua/Wali';
+      case 'PEMBERITAHUAN_TERTULIS':
+        return 'Pemberitahuan Tertulis';
+      default:
+        return raw ?? '-';
+    }
+  }
+
+  String? _formatPeriode(Map<String, dynamic> data) {
+    final mulai = data['tanggalMulai']?.toString();
+    final selesai = data['tanggalSelesai']?.toString();
+    if (mulai == null || mulai.isEmpty || selesai == null || selesai.isEmpty) {
+      return null;
+    }
+    if (mulai == selesai) {
+      return formatTanggalSingkat(mulai);
+    }
+    return '${formatTanggalSingkat(mulai)} – ${formatTanggalSingkat(selesai)}';
+  }
 
   @override
   void initState() {
@@ -38,6 +67,7 @@ class _VerifikasiIzinScreenState extends State<VerifikasiIzinScreen> {
   }
 
   Future<void> _openDetail(int id) async {
+    final p = context.palette;
     try {
       final detail = await ApiClient.instance.get('/pengajuan/$id') as Map<String, dynamic>;
       if (!mounted) return;
@@ -49,39 +79,66 @@ class _VerifikasiIzinScreenState extends State<VerifikasiIzinScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text('${detail['jenis']} • ${detail['namaSiswa']}'),
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('Tanggal: ${formatTanggalSingkat(detail['tanggal']?.toString())}'),
-                const SizedBox(height: 6),
-                Text('Alasan: ${detail['alasan']}'),
-                const SizedBox(height: 6),
-                Text('Status: ${AppTheme.statusLabel(detail['status'].toString())}'),
-                const SizedBox(height: 8),
-                ...lampiran.map((l) {
-                  final file = l as Map<String, dynamic>;
-                  final url = file['signedUrl']?.toString() ?? '';
-                  return TextButton.icon(
-                    onPressed: url.isNotEmpty
-                        ? () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)
-                        : null,
-                    icon: const Icon(Icons.attachment),
-                    label: Text('Buka ${file['jenisBukti']} (${file['namaFile']})'),
-                  );
-                }),
-                if (isPending) ...[
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: catatanCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Catatan keputusan (wajib jika ditolak)',
+          content: SizedBox(
+            width: 380,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Tanggal pengajuan: ${formatTanggalSingkat(detail['tanggal']?.toString())}'),
+                  if (_formatPeriode(detail) != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Periode aktif surat: ${_formatPeriode(detail)}',
+                      style: TextStyle(fontWeight: FontWeight.w600, color: p.primary),
                     ),
-                    maxLines: 2,
+                  ],
+                  const SizedBox(height: 6),
+                  Text('Alasan: ${detail['alasan']}'),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Text('Status: '),
+                      StatusPill.fromStatus(detail['status'].toString()),
+                    ],
                   ),
+                  const SizedBox(height: 8),
+                  ...lampiran.map((l) {
+                    final file = l as Map<String, dynamic>;
+                    final url = file['signedUrl']?.toString() ?? '';
+                    final isSafe = SecurityUtils.isSafeExternalUrl(url);
+                    return TextButton.icon(
+                      onPressed: isSafe
+                          ? () async {
+                              final uri = Uri.tryParse(url);
+                              if (uri != null && await canLaunchUrl(uri)) {
+                                await launchUrl(uri, mode: LaunchMode.externalApplication);
+                              } else if (mounted) {
+                                showAppSnackBar(
+                                  context,
+                                  'Tautan lampiran tidak dapat dibuka.',
+                                  isError: true,
+                                );
+                              }
+                            }
+                          : null,
+                      icon: const Icon(Icons.attachment_rounded),
+                      label: Text('Buka ${_labelJenisBukti(file['jenisBukti']?.toString())} (${file['namaFile']})'),
+                    );
+                  }),
+                  if (isPending) ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: catatanCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Catatan keputusan (wajib jika ditolak)',
+                      ),
+                      maxLines: 2,
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           actions: [
@@ -91,7 +148,7 @@ class _VerifikasiIzinScreenState extends State<VerifikasiIzinScreen> {
                 onPressed: () async {
                   await _decide(ctx, id, 'REJECTED', catatanCtrl.text);
                 },
-                style: TextButton.styleFrom(foregroundColor: AppTheme.roseText),
+                style: TextButton.styleFrom(foregroundColor: p.error),
                 child: const Text('Tolak'),
               ),
               FilledButton(
@@ -107,7 +164,7 @@ class _VerifikasiIzinScreenState extends State<VerifikasiIzinScreen> {
       catatanCtrl.dispose();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+        showAppSnackBar(context, e.toString(), isError: true);
       }
     }
   }
@@ -127,33 +184,36 @@ class _VerifikasiIzinScreenState extends State<VerifikasiIzinScreen> {
       await _load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+        showAppSnackBar(context, e.toString(), isError: true);
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+
     return Column(
       children: [
         const FigmaPageHeader(
           title: 'Pengajuan Sakit / Izin',
           subtitle: 'Verifikasi surat siswa',
+          showBrandLogo: true,
         ),
         Expanded(
           child: _loading
-              ? const Center(child: CircularProgressIndicator(color: AppTheme.emeraldPrimary))
+              ? Center(child: CircularProgressIndicator(color: p.primary))
               : _error != null
-                  ? Center(child: Text(_error!, style: const TextStyle(color: AppTheme.roseText)))
+                  ? Center(child: Text(_error!, style: TextStyle(color: p.error)))
                   : _items.isEmpty
-                      ? const Center(
+                      ? Center(
                           child: Text(
                             'Belum ada pengajuan sakit/izin.',
-                            style: TextStyle(color: AppTheme.textMuted),
+                            style: TextStyle(color: p.onSurfaceVariant),
                           ),
                         )
                       : RefreshIndicator(
-                          color: AppTheme.emeraldPrimary,
+                          color: p.primary,
                           onRefresh: _load,
                           child: ListView.builder(
                             padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -164,6 +224,7 @@ class _VerifikasiIzinScreenState extends State<VerifikasiIzinScreen> {
                               return Padding(
                                 padding: const EdgeInsets.only(bottom: 12),
                                 child: SmpnCard(
+                                  radius: AppRadius.md,
                                   padding: const EdgeInsets.all(16),
                                   onTap: () => _openDetail((item['id'] as num).toInt()),
                                   child: Row(
@@ -174,23 +235,26 @@ class _VerifikasiIzinScreenState extends State<VerifikasiIzinScreen> {
                                           children: [
                                             Text(
                                               '${item['jenis']} • ${item['namaSiswa']}',
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w700,
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w600,
                                                 fontSize: 15,
-                                                color: AppTheme.textPrimary,
+                                                color: p.onSurface,
                                               ),
                                             ),
                                             const SizedBox(height: 4),
                                             Text(
-                                              '${formatTanggalSingkat(item['tanggal']?.toString())} • ${item['alasan']}',
-                                              style: const TextStyle(
+                                              _formatPeriode(item) != null
+                                                  ? 'Periode: ${_formatPeriode(item)} • ${item['alasan']}'
+                                                  : '${formatTanggalSingkat(item['tanggal']?.toString())} • ${item['alasan']}',
+                                              style: TextStyle(
                                                 fontSize: 13,
-                                                color: AppTheme.textMuted,
+                                                color: p.onSurfaceVariant,
                                               ),
                                             ),
                                           ],
                                         ),
                                       ),
+                                      const SizedBox(width: 8),
                                       StatusPill.fromStatus(st),
                                     ],
                                   ),

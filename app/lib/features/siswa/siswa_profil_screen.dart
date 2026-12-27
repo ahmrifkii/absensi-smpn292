@@ -3,20 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/liquid_glass.dart';
 import '../../core/widgets/smpn_widgets.dart';
 
 class SiswaProfilScreen extends ConsumerWidget {
-  final VoidCallback? onOpenGps;
-  final VoidCallback? onOpenRiwayat;
-
-  const SiswaProfilScreen({
-    super.key,
-    this.onOpenGps,
-    this.onOpenRiwayat,
-  });
+  const SiswaProfilScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.palette;
     final user = ref.watch(authProvider).user;
 
     return Column(
@@ -24,28 +19,37 @@ class SiswaProfilScreen extends ConsumerWidget {
         const FigmaPageHeader(
           title: 'Profil & Layanan',
           subtitle: 'SMP Negeri 292 Jakarta Barat',
+          showBrandLogo: true,
         ),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             children: [
-              Container(
+              LiquidGlassBox(
+                borderRadius: AppRadius.lg,
                 padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: AppTheme.forestDark,
-                  borderRadius: BorderRadius.circular(18),
-                ),
+                borderColor: p.primary.withValues(alpha: p.isDark ? 0.35 : 0.22),
                 child: Row(
                   children: [
-                    CircleAvatar(
-                      radius: 26,
-                      backgroundColor: AppTheme.sageSoft,
+                    Container(
+                      width: 54,
+                      height: 54,
+                      decoration: BoxDecoration(
+                        color: p.secondaryContainer,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: p.isDark
+                              ? AppBrandColors.crestGold.withValues(alpha: 0.5)
+                              : AppBrandColors.crestNavy.withValues(alpha: 0.22),
+                        ),
+                      ),
+                      alignment: Alignment.center,
                       child: Text(
                         inisialNama(user?.nama ?? 'S'),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.emeraldPrimary,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                          color: p.onSecondaryContainer,
                         ),
                       ),
                     ),
@@ -56,26 +60,23 @@ class SiswaProfilScreen extends ConsumerWidget {
                         children: [
                           Text(
                             user?.nama ?? '-',
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: p.onSurface,
                               fontSize: 17,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 3),
                           Text(
-                            'Kelas ${user?.siswaNamaKelas ?? '-'} • NIS ${user?.nis ?? '-'}',
+                            'Kelas ${user?.siswaNamaKelas ?? '-'}',
                             style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.78),
-                              fontSize: 12.5,
+                              color: p.onSurfaceVariant,
+                              fontSize: 13,
                             ),
                           ),
                           Text(
                             'ID Login: ${user?.username ?? '-'}',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.7),
-                              fontSize: 12,
-                            ),
+                            style: AppTheme.monoStyle(context, fontSize: 11.5),
                           ),
                         ],
                       ),
@@ -84,45 +85,35 @@ class SiswaProfilScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 20),
-              const Text(
+              Text(
                 'Layanan Siswa',
                 style: TextStyle(
                   fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPrimary,
+                  fontWeight: FontWeight.w600,
+                  color: p.onSurface,
                 ),
               ),
               const SizedBox(height: 12),
               _menuTile(
+                context,
+                icon: Icons.event_note_outlined,
                 title: 'Pengajuan Sakit / Izin',
-                subtitle: 'Unggah surat dokter, surat orang tua, atau pemberitahuan (maks 07:30 WIB).',
+                subtitle: 'Unggah surat dokter, surat rawat inap, surat orang tua, atau pemberitahuan (maks 07:30 WIB).',
                 onTap: () => context.push('/siswa/izin'),
               ),
               const SizedBox(height: 10),
               _menuTile(
+                context,
+                icon: Icons.report_problem_outlined,
                 title: 'Laporkan Kendala Absensi',
                 subtitle: 'HP rusak, tidak ada kuota, atau kendala darurat ke wali kelas.',
                 onTap: () => context.push('/siswa/kendala'),
               ),
-              const SizedBox(height: 10),
-              _menuTile(
-                title: 'Peta Pengalaman (Panduan Demo)',
-                subtitle: 'Ringkasan seluruh skenario absensi harian & verifikasi.',
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => _PetaPengalamanScreen(
-                        onOpenGps: onOpenGps,
-                        onOpenRiwayat: onOpenRiwayat,
-                      ),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 22),
               SecondaryActionButton(
                 label: 'Keluar dari akun',
-                textColor: AppTheme.roseText,
+                icon: Icons.logout_rounded,
+                isDestructive: true,
                 onPressed: () => ref.read(authProvider.notifier).logout(),
               ),
             ],
@@ -132,150 +123,64 @@ class SiswaProfilScreen extends ConsumerWidget {
     );
   }
 
-  Widget _menuTile({
+  Widget _menuTile(
+    BuildContext context, {
+    required IconData icon,
     required String title,
     required String subtitle,
     required VoidCallback onTap,
   }) {
+    final p = context.palette;
     return SmpnCard(
+      radius: AppRadius.lg,
       padding: const EdgeInsets.all(16),
       onTap: onTap,
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textPrimary,
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: p.primaryContainer,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
             ),
+            child: Icon(icon, size: 20, color: p.primary),
           ),
-          const SizedBox(height: 4),
-          Text(
-            subtitle,
-            style: const TextStyle(fontSize: 12.5, color: AppTheme.textMuted, height: 1.4),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Buka menu →',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.emeraldPrimary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Layar UX Strategy • Peta pengalaman.png
-class _PetaPengalamanScreen extends StatelessWidget {
-  final VoidCallback? onOpenGps;
-  final VoidCallback? onOpenRiwayat;
-
-  const _PetaPengalamanScreen({this.onOpenGps, this.onOpenRiwayat});
-
-  @override
-  Widget build(BuildContext context) {
-    return MobileFrameWrapper(
-      child: Scaffold(
-        backgroundColor: AppTheme.pageBg,
-        body: SafeArea(
-          child: Column(
-            children: [
-              FigmaPageHeader(
-                title: 'Peta pengalaman',
-                subtitle: 'Panduan demo',
-                onBack: () => Navigator.of(context).pop(),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: p.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: TextStyle(fontSize: 12.5, color: p.onSurfaceVariant, height: 1.4),
+                ),
+                const SizedBox(height: 6),
+                Row(
                   children: [
-                    const Text(
-                      'Absensi harian',
+                    Text(
+                      'Buka menu',
                       style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textPrimary,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: p.primary,
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    _scenarioCard(
-                      title: 'GPS tersedia',
-                      subtitle: 'Cek lokasi • kirim • hadir',
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        onOpenGps?.call();
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    _scenarioCard(
-                      title: 'GPS bermasalah',
-                      subtitle: 'Coba ulang atau ajukan foto.',
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        context.push('/siswa/foto');
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    _scenarioCard(
-                      title: 'Foto disetujui',
-                      subtitle: 'Jam masuk mengikuti waktu pengajuan.',
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        onOpenRiwayat?.call();
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    _scenarioCard(
-                      title: 'Foto ditolak',
-                      subtitle: 'Alasan muncul pada detail pengajuan.',
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        onOpenRiwayat?.call();
-                      },
-                    ),
+                    const SizedBox(width: 3),
+                    Icon(Icons.chevron_right_rounded, size: 16, color: p.primary),
                   ],
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _scenarioCard({
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
-    return SmpnCard(
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(subtitle, style: const TextStyle(fontSize: 13, color: AppTheme.textMuted)),
-          const SizedBox(height: 10),
-          const Text(
-            'Buka skenario →',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.emeraldPrimary,
+              ],
             ),
           ),
         ],

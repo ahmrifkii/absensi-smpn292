@@ -1,6 +1,5 @@
 class PengajuanFotoQueueItem {
   final int id;
-  final String nis;
   final String namaSiswa;
   final String namaKelas;
   final String tanggal;
@@ -13,7 +12,6 @@ class PengajuanFotoQueueItem {
 
   const PengajuanFotoQueueItem({
     required this.id,
-    required this.nis,
     required this.namaSiswa,
     required this.namaKelas,
     required this.tanggal,
@@ -28,7 +26,6 @@ class PengajuanFotoQueueItem {
   factory PengajuanFotoQueueItem.fromJson(Map<String, dynamic> json) {
     return PengajuanFotoQueueItem(
       id: (json['id'] as num).toInt(),
-      nis: json['nis'].toString(),
       namaSiswa: json['namaSiswa'].toString(),
       namaKelas: json['namaKelas'].toString(),
       tanggal: json['tanggal'].toString(),

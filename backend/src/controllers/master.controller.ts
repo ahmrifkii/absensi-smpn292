@@ -9,27 +9,42 @@ const createKelasSchema = z.object({
   waliKelasId: z.number().int().positive().optional(),
 });
 
+const usernameSchema = z
+  .string()
+  .trim()
+  .min(3)
+  .max(32)
+  .regex(/^[A-Za-z0-9._-]+$/, 'Username hanya boleh huruf, angka, titik, garis bawah, atau tanda hubung.')
+  .transform((v) => v.toLowerCase());
+
 const createPenggunaSchema = z.object({
   nama: z.string().trim().min(2).max(120),
-  username: z.string().trim().min(3).max(60).regex(/^[A-Za-z0-9._-]+$/, 'Username hanya boleh huruf, angka, titik, garis bawah, atau strip.'),
+  username: usernameSchema,
   password: z.string().min(8, 'Kata sandi awal minimal 8 karakter.').max(128),
   role: z.nativeEnum(Role),
-  nis: z.string().trim().min(4).optional(),
-  nip: z.string().trim().min(4).optional(),
   kelasId: z.number().int().positive().optional(),
   kelasIds: z.array(z.number().int().positive()).optional(),
 });
 
 const createSiswaSchema = z.object({
   nama: z.string().trim().min(2).max(120),
-  username: z.string().trim().min(3).max(60).regex(/^[A-Za-z0-9._-]+$/, 'Username hanya boleh huruf, angka, titik, garis bawah, atau strip.'),
+  username: usernameSchema,
   password: z.string().min(8, 'Kata sandi awal minimal 8 karakter.').max(128),
-  nis: z.string().trim().min(4).max(30),
   kelasId: z.number().int().positive(),
 });
 
 const statusPenggunaSchema = z.object({
   isActive: z.boolean(),
+  alasan: z.string().trim().min(3, 'Alasan wajib diisi.').max(300),
+});
+
+const updatePenggunaSchema = z.object({
+  nama: z.string().trim().min(2, 'Nama minimal 2 karakter.').max(120).optional(),
+  username: usernameSchema.optional(),
+  role: z.nativeEnum(Role).optional(),
+  kelasId: z.number().int().positive().nullable().optional(),
+  kelasIds: z.array(z.number().int().positive()).optional(),
+  isActive: z.boolean().optional(),
   alasan: z.string().trim().min(3, 'Alasan wajib diisi.').max(300),
 });
 
@@ -39,6 +54,15 @@ const resetPasswordSchema = z.object({
 
 const pindahKelasSchema = z.object({
   kelasId: z.number().int().positive(),
+  alasan: z.string().trim().min(3, 'Alasan wajib diisi.').max(300),
+});
+
+const tetapkanWaliSchema = z.object({
+  waliKelasId: z.number().int().positive().nullable(),
+  alasan: z.string().trim().min(3, 'Alasan wajib diisi.').max(300),
+});
+
+const hapusAkunSchema = z.object({
   alasan: z.string().trim().min(3, 'Alasan wajib diisi.').max(300),
 });
 
@@ -194,6 +218,16 @@ export async function postPengguna(req: Request, res: Response) {
   return ok(res, await masterService.createPengguna(req.user!, input), 'Akun pengguna ditambahkan.', 201);
 }
 
+export async function patchPengguna(req: Request, res: Response) {
+  const id = parseIdParam(req.params.id, 'pengguna');
+  const input = updatePenggunaSchema.parse(req.body);
+  return ok(
+    res,
+    await masterService.updatePengguna(req.user!, id, input),
+    'Akun pengguna berhasil diperbarui.'
+  );
+}
+
 function parseIdParam(raw: string, label: string): number {
   const id = Number(raw);
   if (!Number.isInteger(id) || id <= 0) {
@@ -229,5 +263,25 @@ export async function patchKelasSiswa(req: Request, res: Response) {
     res,
     await masterService.pindahKelasSiswa(req.user!, id, input.kelasId, input.alasan),
     'Kelas siswa diperbarui.'
+  );
+}
+
+export async function putWaliKelas(req: Request, res: Response) {
+  const id = parseIdParam(req.params.id, 'kelas');
+  const input = tetapkanWaliSchema.parse(req.body);
+  return ok(
+    res,
+    await masterService.tetapkanWaliKelas(req.user!, id, input.waliKelasId, input.alasan),
+    'Wali kelas diperbarui.'
+  );
+}
+
+export async function postHapusPengguna(req: Request, res: Response) {
+  const id = parseIdParam(req.params.id, 'pengguna');
+  const input = hapusAkunSchema.parse(req.body);
+  return ok(
+    res,
+    await masterService.hapusAkun(req.user!, id, input.alasan),
+    'Akun berhasil dihapus (dianonimisasi).'
   );
 }

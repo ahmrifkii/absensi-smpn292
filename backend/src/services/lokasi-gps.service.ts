@@ -102,7 +102,6 @@ export async function getLokasiGps(
                 siswa: {
                   select: {
                     id: true,
-                    nis: true,
                     pengguna: { select: { nama: true } },
                     kelas: { select: { id: true, namaKelas: true } },
                   },
@@ -120,7 +119,6 @@ export async function getLokasiGps(
     .map((r) => ({
       id: r.id,
       siswaId: r.absensi!.siswa.id,
-      nis: r.absensi!.siswa.nis,
       namaSiswa: r.absensi!.siswa.pengguna.nama,
       kelasId: r.absensi!.siswa.kelas.id,
       namaKelas: r.absensi!.siswa.kelas.namaKelas,

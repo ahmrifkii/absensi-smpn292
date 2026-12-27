@@ -130,6 +130,7 @@ async function selectLockedAbsensi(
   const rows = await tx.$queryRaw<Absensi[]>`
     SELECT id,
            siswa_id AS "siswaId",
+           kelas_id AS "kelasId",
            tanggal,
            jam_absen AS "jamAbsen",
            status,
@@ -165,8 +166,10 @@ export async function lockOrCreateTodayAbsensi(
   }
 
   await tx.$executeRaw`
-    INSERT INTO absensi (siswa_id, tanggal, status, created_at, updated_at)
-    VALUES (${siswaId}, ${tanggalUtc}::date, 'BELUM_ABSEN', NOW(), NOW())
+    INSERT INTO absensi (siswa_id, kelas_id, tanggal, status, created_at, updated_at)
+    SELECT s.id, s.kelas_id, ${tanggalUtc}::date, 'BELUM_ABSEN', NOW(), NOW()
+    FROM siswa s
+    WHERE s.id = ${siswaId}
     ON CONFLICT (siswa_id, tanggal) DO NOTHING
   `;
 
@@ -185,6 +188,7 @@ export async function lockAbsensiById(
   const rows = await tx.$queryRaw<Absensi[]>`
     SELECT id,
            siswa_id AS "siswaId",
+           kelas_id AS "kelasId",
            tanggal,
            jam_absen AS "jamAbsen",
            status,

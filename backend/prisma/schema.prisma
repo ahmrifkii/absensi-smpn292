@@ -39,6 +39,7 @@ enum JenisPengajuan {
 
 enum JenisBukti {
   SURAT_DOKTER
+  SURAT_RAWAT_INAP
   SURAT_ORTU_WALI
   PEMBERITAHUAN_TERTULIS
 }
@@ -95,6 +96,7 @@ model Pengguna {
   pengajuanFotoDiperiksa PengajuanFoto[]       @relation("FotoPemeriksa")
   laporanDilaporkan      LaporanKendala[]      @relation("KendalaPelapor")
   notifikasi             Notifikasi[]
+  webPushSubscriptions   WebPushSubscription[]
   auditLog               AuditLog[]
 
   @@index([role, isActive])
@@ -104,7 +106,6 @@ model Pengguna {
 model WaliKelas {
   id         Int      @id @default(autoincrement())
   penggunaId Int      @unique @map("pengguna_id")
-  nip        String   @unique
   pengguna   Pengguna @relation(fields: [penggunaId], references: [id], onDelete: Cascade)
 
   kelas            Kelas?
@@ -120,6 +121,7 @@ model Kelas {
   waliKelas   WaliKelas? @relation(fields: [waliKelasId], references: [id], onDelete: SetNull)
 
   siswa          Siswa[]
+  absensi        Absensi[]
   adminPenugasan AdminPenugasanKelas[]
 
   @@map("kelas")
@@ -139,7 +141,6 @@ model AdminPenugasanKelas {
 model Siswa {
   id            Int       @id @default(autoincrement())
   penggunaId    Int       @unique @map("pengguna_id")
-  nis           String    @unique
   kelasId       Int       @map("kelas_id")
   deviceId      String?   @unique @map("device_id")
   deviceBoundAt DateTime? @map("device_bound_at")
@@ -158,6 +159,7 @@ model Siswa {
 model Absensi {
   id               Int            @id @default(autoincrement())
   siswaId          Int            @map("siswa_id")
+  kelasId          Int?           @map("kelas_id")
   tanggal          DateTime       @db.Date
   jamAbsen         DateTime?      @map("jam_absen")
   status           StatusAbsensi  @default(BELUM_ABSEN)
@@ -172,6 +174,7 @@ model Absensi {
   updatedAt        DateTime       @updatedAt @map("updated_at")
 
   siswa          Siswa           @relation(fields: [siswaId], references: [id], onDelete: Cascade)
+  kelas          Kelas?          @relation(fields: [kelasId], references: [id])
   laporanKendala LaporanKendala? @relation(fields: [laporanKendalaId], references: [id], onDelete: SetNull)
   lokasiGps      LokasiGPS?
   pengajuanFoto  PengajuanFoto[]
@@ -179,6 +182,7 @@ model Absensi {
 
   @@unique([siswaId, tanggal])
   @@index([tanggal, status])
+  @@index([kelasId, tanggal], map: "absensi_kelas_tanggal_idx")
   @@map("absensi")
 }
 
@@ -232,6 +236,8 @@ model Pengajuan {
   absensiId        Int             @map("absensi_id")
   jenis            JenisPengajuan
   tanggal          DateTime        @db.Date
+  tanggalMulai     DateTime?       @map("tanggal_mulai") @db.Date
+  tanggalSelesai   DateTime?       @map("tanggal_selesai") @db.Date
   alasan           String
   status           StatusPengajuan @default(PENDING)
   waktuPengajuan   DateTime        @map("waktu_pengajuan")
@@ -302,6 +308,22 @@ model Notifikasi {
 
   @@index([penggunaId, dibaca, waktu])
   @@map("notifikasi")
+}
+
+model WebPushSubscription {
+  id         Int      @id @default(autoincrement())
+  penggunaId Int      @map("pengguna_id")
+  endpoint   String   @unique
+  p256dh     String
+  auth       String
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  pengguna Pengguna @relation(fields: [penggunaId], references: [id], onDelete: Cascade)
+
+  @@index([penggunaId])
+  @@map("web_push_subscription")
 }
 
 model AuditLog {

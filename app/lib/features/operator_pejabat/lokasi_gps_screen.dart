@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/school_map_tile_provider.dart';
 import '../../core/widgets/smpn_widgets.dart';
 import '../../models/absensi_model.dart';
 
@@ -119,13 +120,14 @@ class _LokasiGpsScreenState extends State<LokasiGpsScreen> {
   }
 
   Widget _buildMapForDetail(LokasiGpsItem item) {
+    final p = context.palette;
     final schoolLat = _schoolLat;
     final schoolLng = _schoolLng;
     if (schoolLat == null || schoolLng == null) {
-      return const SmpnCard(
+      return SmpnCard(
         child: Text(
           'Koordinat referensi sekolah belum dimuat dari server.',
-          style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+          style: TextStyle(fontSize: 13, color: p.onSurfaceVariant),
         ),
       );
     }
@@ -134,7 +136,7 @@ class _LokasiGpsScreenState extends State<LokasiGpsScreen> {
     final studentPoint = LatLng(item.latitude, item.longitude);
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.md),
       child: SizedBox(
         height: 220,
         child: FlutterMap(
@@ -144,8 +146,12 @@ class _LokasiGpsScreenState extends State<LokasiGpsScreen> {
           ),
           children: [
             TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              key: const ValueKey('gmap-gps-road'),
+              urlTemplate: 'https://mt{s}.google.com/vt/lyrs=m&hl=id&x={x}&y={y}&z={z}',
+              subdomains: const ['0', '1', '2', '3'],
               userAgentPackageName: 'id.sch.smpn292.absensi',
+              tileProvider: WebSafeNetworkTileProvider(),
+              maxZoom: 20,
             ),
             CircleLayer(
               circles: [
@@ -153,8 +159,8 @@ class _LokasiGpsScreenState extends State<LokasiGpsScreen> {
                   point: schoolCenter,
                   radius: _radiusMeter.toDouble(),
                   useRadiusInMeter: true,
-                  color: AppTheme.emeraldPrimary.withValues(alpha: 0.14),
-                  borderColor: AppTheme.emeraldPrimary,
+                  color: AppBrandColors.crestNavy.withValues(alpha: 0.16),
+                  borderColor: AppBrandColors.crestNavy,
                   borderStrokeWidth: 2,
                 ),
               ],
@@ -163,11 +169,11 @@ class _LokasiGpsScreenState extends State<LokasiGpsScreen> {
               markers: [
                 Marker(
                   point: schoolCenter,
-                  width: 36,
-                  height: 36,
+                  width: 38,
+                  height: 38,
                   child: const Tooltip(
                     message: 'Titik Sekolah SMPN 292',
-                    child: Icon(Icons.school, color: AppTheme.forestDark, size: 28),
+                    child: Icon(Icons.school_rounded, color: AppBrandColors.crestNavy, size: 30),
                   ),
                 ),
                 Marker(
@@ -178,7 +184,7 @@ class _LokasiGpsScreenState extends State<LokasiGpsScreen> {
                     message: '${item.namaSiswa} • ${formatJamMenit(item.waktuCatat)} WIB',
                     child: Icon(
                       Icons.location_pin,
-                      color: item.lokasiValid == true ? AppTheme.emeraldPrimary : AppTheme.roseText,
+                      color: item.lokasiValid == true ? p.success : p.error,
                       size: 36,
                     ),
                   ),
@@ -193,6 +199,7 @@ class _LokasiGpsScreenState extends State<LokasiGpsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final dateChipLabel = formatTanggalBulan(_isoDate(_selectedDate));
     final q = _searchCtrl.text.trim().toLowerCase();
     final filteredItems = q.isEmpty
@@ -200,130 +207,87 @@ class _LokasiGpsScreenState extends State<LokasiGpsScreen> {
         : _items
             .where((item) =>
                 item.namaSiswa.toLowerCase().contains(q) ||
-                item.nis.toLowerCase().contains(q) ||
                 item.namaKelas.toLowerCase().contains(q))
             .toList();
 
-    return ListView(
-      padding: const EdgeInsets.all(28),
+    final content = ListView(
+      padding: EdgeInsets.all(widget.isWaliKelasScope ? 20 : 24),
       children: [
-        const Text(
-          'Data lokasi GPS',
-          style: TextStyle(
-            fontSize: 28,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.textPrimary,
+        if (!widget.isWaliKelasScope) ...[
+          Text(
+            'Data lokasi GPS',
+            style: TextStyle(
+              fontFamily: AppTheme.fontFamily,
+              fontSize: 24,
+              fontWeight: FontWeight.w400,
+              color: p.onSurface,
+            ),
           ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          widget.isWaliKelasScope
-              ? 'Tinjau lokasi yang direkam saat absensi siswa kelas Anda (batas simpan 1 bulan).'
-              : 'Pilih tanggal untuk meninjau lokasi yang direkam saat absensi.',
-          style: const TextStyle(fontSize: 14, color: AppTheme.textMuted),
-        ),
-        const SizedBox(height: 22),
+          const SizedBox(height: 4),
+          Text(
+            'Pilih tanggal dan filter kelas untuk meninjau titik koordinat yang direkam saat absensi siswa.',
+            style: TextStyle(fontSize: 14, color: p.onSurfaceVariant),
+          ),
+          const SizedBox(height: 20),
+        ],
 
-        // Kartu utama persis seperti Operator • Daftar lokasi.png
         SmpnCard(
-          radius: 20,
-          padding: const EdgeInsets.all(26),
+          radius: AppRadius.lg,
+          padding: const EdgeInsets.all(22),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Tanggal pencatatan',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 12),
               Wrap(
                 spacing: 10,
                 runSpacing: 10,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   InkWell(
-                    onTap: () async {
-                      setState(() {
-                        _expiredMode = false;
-                        _selectedItem = null;
-                      });
-                      await _loadLokasi();
-                    },
-                    onLongPress: _pickDate,
-                    borderRadius: BorderRadius.circular(999),
+                    onTap: _pickDate,
+                    borderRadius: BorderRadius.circular(AppRadius.full),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
                       decoration: BoxDecoration(
-                        color: !_expiredMode ? AppTheme.sageSoft : AppTheme.mutedSurface,
-                        borderRadius: BorderRadius.circular(999),
-                        border: !_expiredMode
-                            ? Border.all(color: AppTheme.emeraldPrimary.withValues(alpha: 0.35))
-                            : null,
+                        color: !_expiredMode
+                            ? p.primaryContainer.withValues(alpha: p.isDark ? 0.72 : 0.88)
+                            : p.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(AppRadius.full),
+                        border: Border.all(
+                          color: !_expiredMode
+                              ? p.primary.withValues(alpha: 0.45)
+                              : p.outlineVariant,
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          Icon(
+                            Icons.calendar_today_outlined,
+                            size: 15,
+                            color: !_expiredMode ? p.onPrimaryContainer : p.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 8),
                           Text(
                             dateChipLabel,
                             style: TextStyle(
                               fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: !_expiredMode ? AppTheme.emeraldPrimary : AppTheme.textMuted,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          InkWell(
-                            onTap: _pickDate,
-                            child: Icon(
-                              Icons.calendar_today_outlined,
-                              size: 14,
-                              color: !_expiredMode ? AppTheme.emeraldPrimary : AppTheme.textMuted,
+                              fontWeight: FontWeight.w600,
+                              color: !_expiredMode ? p.onPrimaryContainer : p.onSurfaceVariant,
                             ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                  InkWell(
-                    onTap: () async {
-                      setState(() {
-                        _expiredMode = true;
-                        _selectedItem = null;
-                      });
-                      await _loadLokasi();
-                    },
-                    borderRadius: BorderRadius.circular(999),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-                      decoration: BoxDecoration(
-                        color: _expiredMode ? AppTheme.sageSoft : AppTheme.sageSoft.withValues(alpha: 0.6),
-                        borderRadius: BorderRadius.circular(999),
-                        border: _expiredMode
-                            ? Border.all(color: AppTheme.emeraldPrimary.withValues(alpha: 0.45))
-                            : null,
-                      ),
-                      child: const Text(
-                        'Data kedaluwarsa',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.emeraldPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
                   if (!widget.isWaliKelasScope && _kelasList.isNotEmpty)
                     SizedBox(
-                      width: 170,
+                      width: 175,
                       child: DropdownButtonFormField<int?>(
+                        // ignore: deprecated_member_use
                         value: _selectedKelasId,
                         decoration: const InputDecoration(
                           isDense: true,
-                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         ),
                         items: [
                           const DropdownMenuItem<int?>(value: null, child: Text('Semua Kelas')),
@@ -344,131 +308,196 @@ class _LokasiGpsScreenState extends State<LokasiGpsScreen> {
                         },
                       ),
                     ),
-                  IconButton(
+                  InkWell(
+                    onTap: () async {
+                      setState(() {
+                        _expiredMode = !_expiredMode;
+                        _selectedItem = null;
+                      });
+                      await _loadLokasi();
+                    },
+                    borderRadius: BorderRadius.circular(AppRadius.full),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: _expiredMode ? p.secondaryContainer : p.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(AppRadius.full),
+                        border: Border.all(
+                          color: _expiredMode
+                              ? p.secondary.withValues(alpha: 0.5)
+                              : p.outlineVariant,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.auto_delete_outlined,
+                            size: 16,
+                            color: _expiredMode ? p.onSecondaryContainer : p.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Data kedaluwarsa',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: _expiredMode ? p.onSecondaryContainer : p.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  IconButton.outlined(
                     tooltip: 'Muat ulang',
                     onPressed: _loadLokasi,
-                    icon: const Icon(Icons.refresh_rounded, color: AppTheme.emeraldPrimary),
+                    icon: Icon(Icons.refresh_rounded, color: p.primary, size: 18),
                   ),
                 ],
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 18),
+              Divider(color: p.outlineVariant.withValues(alpha: 0.5)),
+              const SizedBox(height: 18),
 
               if (_loading)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 48),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 48),
                   child: Center(
-                    child: CircularProgressIndicator(color: AppTheme.emeraldPrimary),
+                    child: CircularProgressIndicator(color: p.primary),
                   ),
                 )
               else if (_error != null)
-                Text(_error!, style: const TextStyle(color: AppTheme.roseText))
-              else if (_expired) ...[
-                // Persis seperti Operator • Data kedaluwarsa.png
-                const SizedBox(height: 12),
-                const Text(
-                  'Data lokasi tidak tersedia',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textPrimary,
+                Text(_error!, style: TextStyle(color: p.error))
+              else if (_expired)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 28),
+                  child: Center(
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: p.warningContainer,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: p.warning.withValues(alpha: 0.35)),
+                          ),
+                          child: Icon(Icons.auto_delete_outlined, color: p.onWarningContainer, size: 28),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          'Data lokasi tidak tersedia',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w400,
+                            color: p.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Koordinat sudah melewati masa simpan satu bulan.\n'
+                          'Catatan kehadiran tetap tersedia sesuai hak akses.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 13.5, color: p.onSurfaceVariant, height: 1.5),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Koordinat sudah melewati masa simpan satu bulan.\n'
-                  'Catatan kehadiran tetap tersedia sesuai hak akses.',
-                  style: TextStyle(fontSize: 14, color: AppTheme.textMuted, height: 1.5),
-                ),
-                const SizedBox(height: 40),
-              ] else if (_items.isEmpty) ...[
-                const SizedBox(height: 12),
-                const Text(
-                  'Belum ada rekaman lokasi pada tanggal ini',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textPrimary,
+                )
+              else if (_items.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 28),
+                  child: Center(
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: p.primaryContainer,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: p.primary.withValues(alpha: 0.3)),
+                          ),
+                          child: Icon(Icons.explore_off_outlined, color: p.primary, size: 28),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          'Belum ada rekaman lokasi pada tanggal ini',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w400,
+                            color: p.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Pilih tanggal lain atau tunggu siswa melakukan absensi GPS melalui aplikasi sekolah.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 13, color: p.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Pilih tanggal lain atau lakukan absensi GPS siswa untuk melihat titik lokasi.',
-                  style: TextStyle(fontSize: 13.5, color: AppTheme.textMuted),
-                ),
-                const SizedBox(height: 24),
-              ] else ...[
+                )
+              else ...[
                 TextField(
                   controller: _searchCtrl,
                   onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'Cari nama siswa, NIS, atau kelas...',
+                    prefixIcon: Icon(Icons.search_rounded),
+                    hintText: 'Cari nama siswa atau kelas...',
                     isDense: true,
                   ),
                 ),
                 if (_truncated) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'Menampilkan ${_items.length} dari $_totalCount rekaman terbaru. Gunakan filter kelas untuk melihat lebih spesifik.',
-                    style: const TextStyle(fontSize: 12.5, color: AppTheme.amberText),
+                    'Menampilkan ${_items.length} dari $_totalCount rekaman terbaru. Gunakan filter kelas untuk lebih spesifik.',
+                    style: TextStyle(fontSize: 12.5, color: p.warning),
                   ),
                 ],
-                const SizedBox(height: 12),
-                // Header tabel sesuai Operator • Daftar lokasi.png
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: Text(
-                          'Nama siswa',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary,
+                const SizedBox(height: 14),
+                if (!widget.isWaliKelasScope)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: Text(
+                            'Nama siswa',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.onSurfaceVariant),
                           ),
                         ),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          'Kelas',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary,
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            'Kelas',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.onSurfaceVariant),
                           ),
                         ),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          'Waktu server',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary,
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            'Waktu server',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.onSurfaceVariant),
                           ),
                         ),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          'Tindakan',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary,
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            'Tindakan',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.onSurfaceVariant),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 440),
+                  constraints: const BoxConstraints(maxHeight: 400),
                   child: ListView.builder(
                     shrinkWrap: true,
                     itemCount: filteredItems.length,
@@ -478,116 +507,165 @@ class _LokasiGpsScreenState extends State<LokasiGpsScreen> {
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 10),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           decoration: BoxDecoration(
-                            color: AppTheme.rowHighlight,
-                            borderRadius: BorderRadius.circular(14),
-                            border: selected
-                                ? Border.all(color: AppTheme.emeraldPrimary.withValues(alpha: 0.45))
-                                : null,
+                            color: selected
+                                ? p.primaryContainer.withValues(alpha: p.isDark ? 0.50 : 0.68)
+                                : p.surfaceContainer.withValues(alpha: p.isDark ? 0.55 : 0.72),
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                            border: Border.all(
+                              color: selected ? p.primary : p.outlineVariant.withValues(alpha: 0.65),
+                            ),
                           ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                flex: 3,
-                                child: Text(
-                                  item.namaSiswa,
-                                  style: const TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.textPrimary,
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                flex: 2,
-                                child: Text(
-                                  item.namaKelas,
-                                  style: const TextStyle(fontSize: 13.5, color: AppTheme.textMuted),
-                                ),
-                              ),
-                              Expanded(
-                                flex: 2,
-                                child: Text(
-                                  '${formatJamMenit(item.waktuCatat)} WIB',
-                                  style: const TextStyle(fontSize: 13.5, color: AppTheme.textMuted),
-                                ),
-                              ),
-                              Expanded(
-                                flex: 2,
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: SizedBox(
-                                    height: 42,
-                                    child: FilledButton(
+                          child: widget.isWaliKelasScope
+                              ? Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            item.namaSiswa,
+                                            style: TextStyle(
+                                              fontSize: 14.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: p.onSurface,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '${formatJamMenit(item.waktuCatat)} WIB • ${item.jarakMeter?.toStringAsFixed(0) ?? '-'} m',
+                                            style: AppTheme.monoStyle(context, fontSize: 11.5),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    FilledButton(
                                       onPressed: () {
-                                        setState(() {
-                                          _selectedItem = selected ? null : item;
-                                        });
+                                        setState(() => _selectedItem = selected ? null : item);
                                       },
                                       style: FilledButton.styleFrom(
-                                        minimumSize: const Size(124, 42),
-                                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                                        minimumSize: const Size(84, 38),
+                                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                                        shape: const StadiumBorder(),
                                       ),
-                                      child: Text(selected ? 'Tutup' : 'Lihat detail'),
+                                      child: Text(selected ? 'Tutup' : 'Detail'),
                                     ),
-                                  ),
+                                  ],
+                                )
+                              : Row(
+                                  children: [
+                                    Expanded(
+                                      flex: 3,
+                                      child: Text(
+                                        item.namaSiswa,
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                          color: p.onSurface,
+                                        ),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      flex: 2,
+                                      child: Text(
+                                        item.namaKelas,
+                                        style: TextStyle(fontSize: 13, color: p.onSurfaceVariant),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      flex: 2,
+                                      child: Text(
+                                        '${formatJamMenit(item.waktuCatat)} WIB',
+                                        style: AppTheme.monoStyle(context, fontSize: 12),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      flex: 2,
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: FilledButton(
+                                          onPressed: () {
+                                            setState(() => _selectedItem = selected ? null : item);
+                                          },
+                                          style: FilledButton.styleFrom(
+                                            minimumSize: const Size(112, 38),
+                                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                                            shape: const StadiumBorder(),
+                                          ),
+                                          child: Text(selected ? 'Tutup' : 'Lihat detail'),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ],
-                          ),
                         ),
                       );
                     },
                   ),
                 ),
 
-                // Panel inline detail lokasi persis Operator • Detail lokasi.png + Peta OSM
                 if (_selectedItem != null) ...[
                   const SizedBox(height: 14),
                   Container(
-                    padding: const EdgeInsets.all(22),
+                    padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: AppTheme.detailPanelBg,
-                      borderRadius: BorderRadius.circular(18),
+                      color: p.primaryContainer.withValues(alpha: p.isDark ? 0.35 : 0.48),
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
+                      border: Border.all(color: p.primary.withValues(alpha: 0.35)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Detail lokasi • ${_selectedItem!.namaSiswa}',
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary,
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Detail lokasi • ${_selectedItem!.namaSiswa}',
+                                style: TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w600,
+                                  color: p.onSurface,
+                                ),
+                              ),
+                            ),
+                            StatusPill.fromStatus(_selectedItem!.statusAbsensi),
+                          ],
                         ),
                         const SizedBox(height: 10),
-                        Text(
-                          'Latitude ${_selectedItem!.latitude.toStringAsFixed(4)} • Longitude ${_selectedItem!.longitude.toStringAsFixed(4)}',
-                          style: const TextStyle(fontSize: 13.5, color: AppTheme.textMuted),
+                        Wrap(
+                          spacing: 16,
+                          runSpacing: 6,
+                          children: [
+                            Text(
+                              'Lat ${_selectedItem!.latitude.toStringAsFixed(5)} · Lng ${_selectedItem!.longitude.toStringAsFixed(5)}',
+                              style: AppTheme.monoStyle(context, fontSize: 12, color: p.onSurface),
+                            ),
+                            Text(
+                              'Akurasi ±${_selectedItem!.akurasi.toStringAsFixed(0)} m',
+                              style: AppTheme.monoStyle(context, fontSize: 12),
+                            ),
+                            Text(
+                              'Jarak ${_selectedItem!.jarakMeter?.toStringAsFixed(1) ?? '-'} m',
+                              style: AppTheme.monoStyle(context, fontSize: 12),
+                            ),
+                            Text(
+                              '${formatJamMenit(_selectedItem!.waktuCatat)} WIB',
+                              style: AppTheme.monoStyle(context, fontSize: 12),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Akurasi ${_selectedItem!.akurasi.toStringAsFixed(0)} m • Waktu pencatatan ${formatJamMenit(_selectedItem!.waktuCatat)} WIB',
-                          style: const TextStyle(fontSize: 13.5, color: AppTheme.textMuted),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Jarak dari titik sekolah: ${_selectedItem!.jarakMeter?.toStringAsFixed(1) ?? '-'} m • Status: ${AppTheme.statusLabel(_selectedItem!.statusAbsensi)}',
-                          style: const TextStyle(fontSize: 13.5, color: AppTheme.textMuted),
-                        ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
                         _buildMapForDetail(_selectedItem!),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
                         Align(
                           alignment: Alignment.centerRight,
                           child: SizedBox(
                             width: 150,
-                            height: 44,
-                            child: OutlinedButton(
+                            child: SecondaryActionButton(
+                              label: 'Tutup detail',
+                              height: 40,
                               onPressed: () => setState(() => _selectedItem = null),
-                              child: const Text('Tutup detail'),
                             ),
                           ),
                         ),
@@ -601,5 +679,20 @@ class _LokasiGpsScreenState extends State<LokasiGpsScreen> {
         ),
       ],
     );
+
+    if (widget.isWaliKelasScope) {
+      return Column(
+        children: [
+          const FigmaPageHeader(
+            title: 'Data lokasi GPS',
+            subtitle: 'Batas simpan 1 bulan',
+            showBrandLogo: true,
+          ),
+          Expanded(child: content),
+        ],
+      );
+    }
+
+    return content;
   }
 }

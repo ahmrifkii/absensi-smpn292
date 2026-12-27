@@ -26,6 +26,15 @@ class DeviceLocationResult {
     required this.capturedAt,
   });
 
+  bool get hasValidReading =>
+      latitude.isFinite &&
+      longitude.isFinite &&
+      latitude.abs() <= 90 &&
+      longitude.abs() <= 180 &&
+      !(latitude == 0 && longitude == 0) &&
+      akurasi.isFinite &&
+      akurasi > 0;
+
   bool isFreshAt([Duration maxAge = const Duration(seconds: 45)]) {
     return DateTime.now().difference(capturedAt).abs() <= maxAge;
   }
@@ -42,17 +51,12 @@ class LocationFailure implements Exception {
 }
 
 class LocationService {
-  static const _maxFixAgeSeconds = 45;
-
-  static bool _isFresh(Position pos) {
-    final ageSec = DateTime.now().difference(pos.timestamp).inSeconds.abs();
-    return ageSec <= _maxFixAgeSeconds;
-  }
-
-  static bool _isValidSample(Position pos) {
-    return pos.latitude.isFinite &&
-        pos.longitude.isFinite &&
-        !(pos.latitude == 0 && pos.longitude == 0);
+  static bool _isUsable(
+    Position pos, {
+    Duration maxAge = const Duration(seconds: 45),
+  }) {
+    final sample = _toResult(pos);
+    return !sample.isMocked && sample.hasValidReading && sample.isFreshAt(maxAge);
   }
 
   static DeviceLocationResult _toResult(Position pos) {
@@ -109,7 +113,14 @@ class LocationService {
             timeLimit: Duration(seconds: 15),
           ),
         );
-        return _toResult(pos);
+        final webResult = _toResult(pos);
+        if (!webResult.hasValidReading || !webResult.isFreshAt()) {
+          throw LocationFailure(
+            'Data lokasi browser tidak valid atau kedaluwarsa. Coba lagi.',
+            type: LocationFailureType.unknown,
+          );
+        }
+        return webResult;
       }
 
       final pos = await _captureBestMobileFix(
@@ -122,6 +133,9 @@ class LocationService {
           type: LocationFailureType.mockDetected,
         );
       }
+      if (!_isUsable(pos)) {
+        throw LocationFailure('Data GPS kedaluwarsa atau tidak valid. Perbarui lokasi.');
+      }
       return _toResult(pos);
     } on LocationFailure {
       rethrow;
@@ -131,8 +145,11 @@ class LocationService {
         type: LocationFailureType.timeout,
       );
     } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[LocationService] Error: $e');
+      }
       throw LocationFailure(
-        'Gagal membaca lokasi GPS: $e',
+        'Gagal membaca lokasi GPS. Pastikan izin dan layanan lokasi aktif.',
         type: LocationFailureType.unknown,
       );
     }
@@ -178,7 +195,7 @@ class LocationService {
           }
           return;
         }
-        if (!_isFresh(pos) || !_isValidSample(pos)) return;
+        if (!_isUsable(pos)) return;
         if (best == null || (pos.accuracy > 0 && pos.accuracy < best!.accuracy)) {
           best = pos;
         }
@@ -197,7 +214,7 @@ class LocationService {
     timer = Timer(maxWait, () async {
       await cleanup();
       if (completer.isCompleted) return;
-      if (best != null) {
+      if (best != null && _isUsable(best!)) {
         completer.complete(best!);
         return;
       }
@@ -209,7 +226,12 @@ class LocationService {
           ),
         );
         if (!completer.isCompleted) {
-          if (_isValidSample(fallback)) {
+          if (fallback.isMocked) {
+            completer.completeError(LocationFailure(
+              'Lokasi tiruan terdeteksi. Nonaktifkan aplikasi lokasi palsu.',
+              type: LocationFailureType.mockDetected,
+            ));
+          } else if (_isUsable(fallback)) {
             completer.complete(fallback);
           } else {
             completer.completeError(
@@ -227,10 +249,9 @@ class LocationService {
         } catch (_) {
           lastKnown = null;
         }
+        // Perketat fallback cache lokasi: hanya terima jika sangat segar (<= 10 detik) dan tidak mocked.
         if (lastKnown != null &&
-            !lastKnown.isMocked &&
-            _isFresh(lastKnown) &&
-            _isValidSample(lastKnown)) {
+            _isUsable(lastKnown, maxAge: const Duration(seconds: 10))) {
           if (!completer.isCompleted) completer.complete(lastKnown);
         } else if (!completer.isCompleted) {
           completer.completeError(e);

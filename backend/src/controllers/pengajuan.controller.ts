@@ -4,9 +4,13 @@ import { z } from 'zod';
 import { AppError, ok } from '../utils/errors';
 import * as pengajuanService from '../services/pengajuan.service';
 
+const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal harus YYYY-MM-DD.');
+
 const ajukanSchema = z.object({
   jenis: z.nativeEnum(JenisPengajuan),
   alasan: z.string().trim().min(5, 'Alasan pengajuan wajib diisi minimal 5 karakter.').max(500),
+  tanggalMulai: isoDateSchema.optional(),
+  tanggalSelesai: isoDateSchema.optional(),
   lampiran: z
     .array(
       z.object({

@@ -38,11 +38,13 @@ class _MonitoringSekolahScreenState extends State<MonitoringSekolahScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+
     if (_loading) {
-      return const Center(child: CircularProgressIndicator(color: AppTheme.emeraldPrimary));
+      return Center(child: CircularProgressIndicator(color: p.primary));
     }
     if (_error != null) {
-      return Center(child: Text(_error!, style: const TextStyle(color: AppTheme.roseText)));
+      return Center(child: Text(_error!, style: TextStyle(color: p.error)));
     }
 
     final rekapTotal = (_data?['rekapTotal'] as Map<String, dynamic>?) ?? {};
@@ -50,13 +52,13 @@ class _MonitoringSekolahScreenState extends State<MonitoringSekolahScreen> {
     final perKelas = (_data?['perKelas'] as List<dynamic>?) ?? [];
 
     return RefreshIndicator(
-      color: AppTheme.emeraldPrimary,
+      color: p.primary,
       onRefresh: _load,
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(28, 28, 28, 12),
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
             sliver: SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -67,42 +69,43 @@ class _MonitoringSekolahScreenState extends State<MonitoringSekolahScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               'Monitoring sekolah',
                               style: TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.textPrimary,
+                                fontFamily: AppTheme.fontFamily,
+                                fontSize: 24,
+                                fontWeight: FontWeight.w400,
+                                color: p.onSurface,
                               ),
                             ),
                             const SizedBox(height: 4),
                             Text(
                               '${formatTanggalLengkapStr(_data?['tanggal']?.toString())} • Total ${_data?['totalSiswa'] ?? 0} siswa terdaftar',
-                              style: const TextStyle(fontSize: 14, color: AppTheme.textMuted),
+                              style: TextStyle(fontSize: 13.5, color: p.onSurfaceVariant),
                             ),
                           ],
                         ),
                       ),
-                      IconButton(
+                      IconButton.outlined(
                         tooltip: 'Muat ulang',
                         onPressed: _load,
-                        icon: const Icon(Icons.refresh_rounded, color: AppTheme.emeraldPrimary),
+                        icon: Icon(Icons.refresh_rounded, color: p.primary),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 18),
                   SmpnCard(
-                    radius: 20,
-                    padding: const EdgeInsets.all(24),
+                    radius: AppRadius.lg,
+                    padding: const EdgeInsets.all(22),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Ringkasan kehadiran hari ini',
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary,
+                            fontWeight: FontWeight.w600,
+                            color: p.onSurface,
                           ),
                         ),
                         const SizedBox(height: 14),
@@ -110,10 +113,10 @@ class _MonitoringSekolahScreenState extends State<MonitoringSekolahScreen> {
                           spacing: 10,
                           runSpacing: 10,
                           children: ['HADIR', 'TELAT', 'SAKIT', 'IZIN', 'BELUM_ABSEN', 'ALPA'].map((k) {
-                            return StatusPill(
-                              label: '${AppTheme.statusLabel(k)}: ${rekapTotal[k] ?? 0}',
-                              bg: k == 'BELUM_ABSEN' ? AppTheme.forestDark : AppTheme.statusBgColor(k),
-                              fg: AppTheme.statusColor(k),
+                            return StatusPill.fromStatus(
+                              k,
+                              labelOverride: '${AppTheme.statusLabel(k)}: ${rekapTotal[k] ?? 0}',
+                              showDot: true,
                             );
                           }).toList(),
                         ),
@@ -121,31 +124,40 @@ class _MonitoringSekolahScreenState extends State<MonitoringSekolahScreen> {
                         Container(
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: AppTheme.amberSoft,
-                            borderRadius: BorderRadius.circular(12),
+                            color: p.warningContainer,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                            border: Border.all(color: p.warning.withValues(alpha: 0.35)),
                           ),
-                          child: Text(
-                            'Antrean belum diputuskan (tidak dihitung hadir): '
-                            'Foto ${antreanTotal['fotoPending'] ?? 0} • '
-                            'Sakit/Izin ${antreanTotal['pengajuanPending'] ?? 0} • '
-                            'Kendala ${antreanTotal['kendalaBaru'] ?? 0}',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.amberText,
-                            ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.pending_actions_rounded, size: 18, color: p.onWarningContainer),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Antrean belum diputuskan (tidak dihitung hadir): '
+                                  'Foto ${antreanTotal['fotoPending'] ?? 0} • '
+                                  'Sakit/Izin ${antreanTotal['pengajuanPending'] ?? 0} • '
+                                  'Kendala ${antreanTotal['kendalaBaru'] ?? 0}',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.onWarningContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 22),
-                  const Text(
+                  Text(
                     'Rekap per kelas',
                     style: TextStyle(
                       fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textPrimary,
+                      fontWeight: FontWeight.w600,
+                      color: p.onSurface,
                     ),
                   ),
                 ],
@@ -153,7 +165,7 @@ class _MonitoringSekolahScreenState extends State<MonitoringSekolahScreen> {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(28, 0, 28, 28),
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
             sliver: SliverList.builder(
               itemCount: perKelas.length,
               itemBuilder: (context, index) {
@@ -161,13 +173,9 @@ class _MonitoringSekolahScreenState extends State<MonitoringSekolahScreen> {
                 final r = (k['rekap'] as Map<String, dynamic>?) ?? {};
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: Container(
+                  child: SmpnCard(
+                    radius: AppRadius.md,
                     padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppTheme.rowHighlight,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppTheme.cardBorder),
-                    ),
                     child: Row(
                       children: [
                         Expanded(
@@ -176,27 +184,30 @@ class _MonitoringSekolahScreenState extends State<MonitoringSekolahScreen> {
                             children: [
                               Text(
                                 'Kelas ${k['namaKelas']} • ${k['waliKelas']}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
                                   fontSize: 15,
-                                  color: AppTheme.textPrimary,
+                                  color: p.onSurface,
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Hadir: ${r['HADIR'] ?? 0} | Telat: ${r['TELAT'] ?? 0} | '
-                                'Sakit: ${r['SAKIT'] ?? 0} | Izin: ${r['IZIN'] ?? 0} | '
-                                'Belum absen: ${r['BELUM_ABSEN'] ?? 0} | Alpa: ${r['ALPA'] ?? 0}',
-                                style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 12,
+                                runSpacing: 4,
+                                children: [
+                                  Text('Hadir: ${r['HADIR'] ?? 0}', style: AppTheme.monoStyle(context, color: p.success)),
+                                  Text('Telat: ${r['TELAT'] ?? 0}', style: AppTheme.monoStyle(context, color: p.warning)),
+                                  Text('Sakit: ${r['SAKIT'] ?? 0}', style: AppTheme.monoStyle(context, color: p.tertiary)),
+                                  Text('Izin: ${r['IZIN'] ?? 0}', style: AppTheme.monoStyle(context, color: p.tertiary)),
+                                  Text('Belum: ${r['BELUM_ABSEN'] ?? 0}', style: AppTheme.monoStyle(context)),
+                                  Text('Alpa: ${r['ALPA'] ?? 0}', style: AppTheme.monoStyle(context, color: p.error)),
+                                ],
                               ),
                             ],
                           ),
                         ),
-                        StatusPill(
-                          label: '${k['jumlahSiswa']} siswa',
-                          bg: AppTheme.sageSoft,
-                          fg: AppTheme.emeraldPrimary,
-                        ),
+                        const SizedBox(width: 10),
+                        StatusPill.brand('${k['jumlahSiswa']} siswa'),
                       ],
                     ),
                   ),

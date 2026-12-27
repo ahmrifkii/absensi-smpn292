@@ -127,10 +127,10 @@ test('Production menolak start tanpa JWT_SECRET/CRON_SECRET kuat atau memakai ni
 });
 
 test('Parser CSV impor siswa: kutip, koma di dalam kutip, BOM, baris kosong', () => {
-  const rows = parseCsv('\uFEFFnis,nama,kelas\r\n292001,"Putri, Ayu",VII A\n\n292002,"Dimas ""DJ""",VII B\n');
+  const rows = parseCsv('\uFEFFnama,kelas,jabatan\r\n"Putri, Ayu",VII A,Siswa\n\n"Dimas ""DJ""",VII B,Siswa\n');
   assert.deepEqual(rows, [
-    ['nis', 'nama', 'kelas'],
-    ['292001', 'Putri, Ayu', 'VII A'],
-    ['292002', 'Dimas "DJ"', 'VII B'],
+    ['nama', 'kelas', 'jabatan'],
+    ['Putri, Ayu', 'VII A', 'Siswa'],
+    ['Dimas "DJ"', 'VII B', 'Siswa'],
   ]);
 });

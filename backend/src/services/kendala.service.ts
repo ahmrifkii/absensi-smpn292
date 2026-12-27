@@ -162,7 +162,13 @@ export async function laporkanKendala(
     await sendPushNotificationsBestEffort(
       txResult.recipientIds,
       'Laporan Kendala Absensi',
-      `${targetSiswaNama} melaporkan kendala (${input.jenisKendala}).`
+      `${targetSiswaNama} melaporkan kendala (${input.jenisKendala}).`,
+      {
+        referensiTipe: 'LAPORAN_KENDALA',
+        referensiId: txResult.laporan.id,
+        url: '/#/wali?tab=kendala',
+        tag: `kendala-${txResult.laporan.id}`,
+      }
     );
   }
 
@@ -213,7 +219,6 @@ export async function listLaporanKendala(
   return rows.map((row) => ({
     id: row.id,
     siswaId: row.siswaId,
-    nis: row.siswa.nis,
     namaSiswa: row.siswa.pengguna.nama,
     namaKelas: row.siswa.kelas.namaKelas,
     pelapor: row.pelapor.nama,

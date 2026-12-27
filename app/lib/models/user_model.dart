@@ -4,7 +4,6 @@ class UserProfile {
   final String username;
   final String role;
   final int? siswaId;
-  final String? nis;
   final int? siswaKelasId;
   final String? siswaNamaKelas;
   final int? waliKelasId;
@@ -19,7 +18,6 @@ class UserProfile {
     required this.username,
     required this.role,
     this.siswaId,
-    this.nis,
     this.siswaKelasId,
     this.siswaNamaKelas,
     this.waliKelasId,
@@ -42,7 +40,6 @@ class UserProfile {
       username: json['username'].toString(),
       role: json['role'].toString(),
       siswaId: (siswa?['id'] as num?)?.toInt(),
-      nis: siswa?['nis']?.toString(),
       siswaKelasId: (siswa?['kelasId'] as num?)?.toInt(),
       siswaNamaKelas: siswa?['namaKelas']?.toString(),
       waliKelasId: (wali?['id'] as num?)?.toInt(),

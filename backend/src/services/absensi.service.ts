@@ -527,22 +527,18 @@ export async function exportExcelKelas(
 
   const rows = await prisma.absensi.findMany({
     where: {
-      siswa: { kelasId: kelas.id },
       tanggal: { gte: startUtc, lte: endUtc },
+      OR: [{ kelasId: kelas.id }, { kelasId: null, siswa: { kelasId: kelas.id } }],
     },
     include: {
+      kelas: { select: { namaKelas: true } },
       siswa: {
         include: {
           pengguna: { select: { nama: true } },
         },
       },
-      pengajuanFoto: {
-        orderBy: { createdAt: 'desc' },
-        take: 1,
-        select: { status: true },
-      },
     },
-    orderBy: [{ tanggal: 'asc' }, { siswa: { nis: 'asc' } }],
+    orderBy: [{ tanggal: 'asc' }, { siswa: { pengguna: { nama: 'asc' } } }, { id: 'asc' }],
   });
 
   const workbook = new ExcelJS.Workbook();
@@ -552,13 +548,10 @@ export async function exportExcelKelas(
   const sheet = workbook.addWorksheet(`Absensi ${kelas.namaKelas}`);
   sheet.columns = [
     { header: 'Tanggal', key: 'tanggal', width: 14 },
-    { header: 'NIS', key: 'nis', width: 16 },
     { header: 'Nama', key: 'nama', width: 28 },
     { header: 'Kelas', key: 'kelas', width: 10 },
     { header: 'Jam Absen', key: 'jamAbsen', width: 14 },
     { header: 'Status', key: 'status', width: 15 },
-    { header: 'Metode Absensi', key: 'metode', width: 22 },
-    { header: 'Status Pengajuan Foto', key: 'statusFoto', width: 22 },
   ];
 
   sheet.getRow(1).font = { bold: true };
@@ -566,17 +559,13 @@ export async function exportExcelKelas(
   for (const row of rows) {
     const showTime =
       row.status === StatusAbsensi.HADIR || row.status === StatusAbsensi.TELAT;
-    const fotoStatus: StatusPengajuan | null = row.pengajuanFoto[0]?.status ?? null;
 
     sheet.addRow({
       tanggal: formatDateOnlyUtc(row.tanggal),
-      nis: row.siswa.nis,
       nama: row.siswa.pengguna.nama,
-      kelas: kelas.namaKelas,
+      kelas: row.kelas?.namaKelas ?? kelas.namaKelas,
       jamAbsen: showTime ? formatTimeWib(row.jamAbsen) ?? '-' : '-',
       status: row.status,
-      metode: row.metode ?? '-',
-      statusFoto: fotoStatus ?? '-',
     });
   }
 
@@ -618,22 +607,23 @@ export async function exportExcelSekolah(
   const rows = await prisma.absensi.findMany({
     where: {
       tanggal: { gte: startUtc, lte: endUtc },
-      ...(kelasId ? { siswa: { kelasId } } : {}),
+      ...(kelasId
+        ? { OR: [{ kelasId }, { kelasId: null, siswa: { kelasId } }] }
+        : {}),
     },
     select: {
       tanggal: true,
       jamAbsen: true,
       status: true,
-      metode: true,
+      kelas: { select: { namaKelas: true } },
       siswa: {
         select: {
-          nis: true,
           kelas: { select: { namaKelas: true } },
           pengguna: { select: { nama: true } },
         },
       },
     },
-    orderBy: [{ tanggal: 'asc' }, { siswa: { kelas: { namaKelas: 'asc' } } }, { siswa: { nis: 'asc' } }],
+    orderBy: [{ tanggal: 'asc' }, { siswa: { pengguna: { nama: 'asc' } } }, { id: 'asc' }],
   });
 
   const workbook = new ExcelJS.Workbook();
@@ -642,12 +632,10 @@ export async function exportExcelSekolah(
   const sheet = workbook.addWorksheet('Rekap Absensi');
   sheet.columns = [
     { header: 'Tanggal', key: 'tanggal', width: 14 },
-    { header: 'Kelas', key: 'kelas', width: 10 },
-    { header: 'NIS', key: 'nis', width: 16 },
     { header: 'Nama', key: 'nama', width: 28 },
+    { header: 'Kelas', key: 'kelas', width: 10 },
     { header: 'Jam Absen', key: 'jamAbsen', width: 14 },
     { header: 'Status', key: 'status', width: 15 },
-    { header: 'Metode Absensi', key: 'metode', width: 22 },
   ];
   sheet.getRow(1).font = { bold: true };
 
@@ -655,12 +643,10 @@ export async function exportExcelSekolah(
     const showTime = row.status === StatusAbsensi.HADIR || row.status === StatusAbsensi.TELAT;
     sheet.addRow({
       tanggal: formatDateOnlyUtc(row.tanggal),
-      kelas: row.siswa.kelas.namaKelas,
-      nis: row.siswa.nis,
       nama: row.siswa.pengguna.nama,
+      kelas: row.kelas?.namaKelas ?? row.siswa.kelas.namaKelas,
       jamAbsen: showTime ? formatTimeWib(row.jamAbsen) ?? '-' : '-',
       status: row.status,
-      metode: row.metode ?? '-',
     });
   }
 

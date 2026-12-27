@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       api_base_url:
-        description: "URL Backend Vercel Anda (contoh: https://absensi-smpn292-api.vercel.app/api)"
+        description: "URL Backend Vercel Anda (contoh: https://backend-amber-five-31.vercel.app/api)"
         required: false
         default: ""
   push:
@@ -14,6 +14,7 @@ on:
     paths:
       - "app/**"
       - "scripts/patch_android_signing.py"
+      - "scripts/android_icons/**"
       - ".github/workflows/build-apk.yml"
 
 permissions:
@@ -43,10 +44,17 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Android project & patch permissions
+      - name: Generate Android project, icons & patch permissions
         run: |
           if [ ! -d "android" ]; then
             flutter create . --platforms=android --org id.sch.smpn292 --project-name absensi_smpn292
+          fi
+          if [ -d "../scripts/android_icons" ]; then
+            for dir in ../scripts/android_icons/mipmap-*; do
+              name="$(basename "$dir")"
+              mkdir -p "android/app/src/main/res/$name"
+              cp "$dir/ic_launcher.png" "android/app/src/main/res/$name/ic_launcher.png"
+            done
           fi
           python3 - <<'EOF'
           import os, re
@@ -60,6 +68,7 @@ jobs:
               "android.permission.ACCESS_FINE_LOCATION",
               "android.permission.ACCESS_COARSE_LOCATION",
               "android.permission.CAMERA",
+              "android.permission.POST_NOTIFICATIONS",
           ]
           inject = ""
           for p in perms:
@@ -81,7 +90,7 @@ jobs:
           else:
               xml = xml.replace("<application", '<application android:allowBackup="false"', 1)
 
-          xml = re.sub(r'android:label="[^"]*"', 'android:label="Absensi SMPN 292"', xml, count=1)
+          xml = re.sub(r'android:label="[^"]*"', 'android:label="MyAbsensi 292"', xml, count=1)
           with open(manifest_path, "w", encoding="utf-8") as f:
               f.write(xml)
 
@@ -151,11 +160,12 @@ jobs:
 
       - name: Build Android APK (Release)
         run: |
-          echo "Building APK dengan API_BASE_URL=$EFFECTIVE_API_URL (DEMO_MODE=false)"
+          echo "Building APK dengan API_BASE_URL=$EFFECTIVE_API_URL (DEMO_MODE=false, PREVIEW_MODE=false)"
           flutter build apk --release \
             --dart-define=API_BASE_URL="$EFFECTIVE_API_URL" \
-            --dart-define=DEMO_MODE=false
-          cp build/app/outputs/flutter-apk/app-release.apk absensi-smpn292.apk
+            --dart-define=DEMO_MODE=false \
+            --dart-define=PREVIEW_MODE=false
+          cp build/app/outputs/flutter-apk/app-release.apk myabsensi-292.apk
 
       - name: Verifikasi sertifikat signing APK (tolak kunci debug)
         run: |
@@ -164,7 +174,7 @@ jobs:
             echo "::error::apksigner tidak ditemukan di Android SDK."
             exit 1
           fi
-          CERT_OUT="$("$APKSIGNER" verify --print-certs absensi-smpn292.apk)"
+          CERT_OUT="$("$APKSIGNER" verify --print-certs myabsensi-292.apk)"
           echo "$CERT_OUT"
           if echo "$CERT_OUT" | grep -qi "Android Debug"; then
             echo "::error::APK masih bertanda tangan kunci Android Debug! Periksa konfigurasi signing."
@@ -180,17 +190,17 @@ jobs:
       - name: Upload APK ke GitHub Actions Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: absensi-smpn292-apk
-          path: app/absensi-smpn292.apk
+          name: myabsensi-292-apk
+          path: app/myabsensi-292.apk
           retention-days: 90
 
       - name: Publish APK ke GitHub Releases (Siap Download)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
-          name: "Absensi SMP Negeri 292 — v${{ steps.ver.outputs.version }}"
+          name: "MyAbsensi 292 — v${{ steps.ver.outputs.version }}"
           body: |
-            File APK siap install di HP Android tanpa perlu install Android Studio atau Flutter.
+            File APK **MyAbsensi 292** siap install di HP Android tanpa perlu install Android Studio atau Flutter.
             Endpoint API yang tertanam: `${{ inputs.api_base_url || vars.API_BASE_URL }}`
-          files: app/absensi-smpn292.apk
+          files: app/myabsensi-292.apk
           make_latest: true

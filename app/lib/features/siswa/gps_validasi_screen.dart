@@ -182,7 +182,7 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
   }
 
   Future<void> _refreshLocationOnly({bool silent = false}) async {
-    if (_refreshingLoc) return;
+    if (_refreshingLoc || _submitting) return;
     setState(() => _refreshingLoc = true);
     try {
       final loc = await LocationService.captureCurrentLocation(
@@ -217,7 +217,7 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
   }
 
   Future<void> _submitGps() async {
-    if (_submitting) return;
+    if (_submitting || _refreshingLoc) return;
     var loc = _loc;
     if (loc == null) {
       await _initCheck();
@@ -241,11 +241,16 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
       }
 
       final deviceId = await ApiClient.instance.getOrCreateDeviceId();
+      if (!mounted) return;
+      if (loc.isMocked || !loc.hasValidReading || !loc.isFreshAt()) {
+        throw LocationFailure('Data lokasi tidak valid. Perbarui lokasi sebelum mengirim.');
+      }
       final res = await ApiClient.instance.post('/absensi/gps', data: {
         'latitude': loc.latitude,
         'longitude': loc.longitude,
         'akurasi': loc.akurasi,
         'isMocked': loc.isMocked,
+        'capturedAtUtc': loc.capturedAt.toUtc().toIso8601String(),
         'kunciPermintaan': _idempotencyKey,
         'deviceId': deviceId,
       }) as Map<String, dynamic>;
@@ -266,7 +271,6 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
         });
       }
     } on ApiException catch (e) {
-      // Pertahankan _idempotencyKey saat error jaringan agar retry berikutnya aman & idempoten.
       if (e.code != 'NETWORK_ERROR') {
         _idempotencyKey = const Uuid().v4();
       }
@@ -306,10 +310,12 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+
     switch (_viewState) {
       case _GpsViewState.loading:
         return _maybeWrap(Scaffold(
-          backgroundColor: AppTheme.pageBg,
+          backgroundColor: Colors.transparent,
           body: SafeArea(
             child: Column(
               children: [
@@ -318,16 +324,16 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
                   subtitle: 'Metode utama • tanpa foto',
                   onBack: _backToHome,
                 ),
-                const Expanded(
+                Expanded(
                   child: Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        CircularProgressIndicator(color: AppTheme.emeraldPrimary),
-                        SizedBox(height: 16),
+                        CircularProgressIndicator(color: p.primary),
+                        const SizedBox(height: 16),
                         Text(
                           'Memeriksa sinyal GPS terbaik...',
-                          style: TextStyle(color: AppTheme.textMuted, fontSize: 14),
+                          style: TextStyle(color: p.onSurfaceVariant, fontSize: 14),
                         ),
                       ],
                     ),
@@ -345,7 +351,7 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
         final isAccurateEnough = akurasi > 0 && akurasi <= ambang;
 
         return _maybeWrap(Scaffold(
-          backgroundColor: AppTheme.pageBg,
+          backgroundColor: Colors.transparent,
           body: SafeArea(
             child: Column(
               children: [
@@ -358,61 +364,55 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                     children: [
-                      // Ilustrasi peta bersih tanpa membocorkan koordinat/radius (BR-05)
+                      // Ilustrasi peta Royal Sapphire bersih tanpa membocorkan koordinat/radius (BR-05)
                       Container(
                         height: 205,
                         decoration: BoxDecoration(
-                          color: const Color(0xFFDDE7E1),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: AppTheme.cardBorder),
+                          color: p.isDark
+                              ? const Color(0xFF0B1B2E)
+                              : const Color(0xFFDCE8F7),
+                          borderRadius: BorderRadius.circular(AppRadius.lg),
+                          border: Border.all(color: p.outlineVariant),
                         ),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(17),
+                          borderRadius: BorderRadius.circular(AppRadius.lg - 1),
                           child: Stack(
                             children: [
                               CustomPaint(
                                 size: Size.infinite,
-                                painter: _SchoolMapMockPainter(),
+                                painter: _SchoolMapMockPainter(isDark: p.isDark),
                               ),
                               Positioned(
                                 top: 14,
                                 left: 14,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    isAccurateEnough ? 'Sinyal GPS baik' : 'Sinyal GPS lemah',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: isAccurateEnough
-                                          ? AppTheme.emeraldPrimary
-                                          : AppTheme.amberText,
-                                    ),
-                                  ),
+                                child: StatusPill.fromStatus(
+                                  isAccurateEnough ? 'HADIR' : 'TELAT',
+                                  labelOverride:
+                                      isAccurateEnough ? 'Sinyal GPS baik' : 'Sinyal GPS lemah',
+                                  showDot: true,
                                 ),
                               ),
                               Center(
                                 child: Container(
-                                  width: 130,
+                                  width: 136,
                                   height: 112,
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFB7CBBF),
-                                    borderRadius: BorderRadius.circular(14),
+                                    color: p.primaryContainer.withValues(alpha: 0.72),
+                                    borderRadius: BorderRadius.circular(AppRadius.md),
+                                    border: Border.all(
+                                      color: p.primary.withValues(alpha: 0.45),
+                                    ),
                                   ),
                                   padding: const EdgeInsets.only(top: 14),
                                   child: Column(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
-                                      const Text(
+                                      Text(
                                         'SMPN 292',
                                         style: TextStyle(
-                                          fontWeight: FontWeight.w700,
+                                          fontWeight: FontWeight.w600,
                                           fontSize: 14,
-                                          color: AppTheme.emeraldPrimary,
+                                          color: p.onPrimaryContainer,
                                         ),
                                       ),
                                       Transform.translate(
@@ -420,13 +420,16 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
                                         child: Container(
                                           width: 48,
                                           height: 48,
-                                          decoration: const BoxDecoration(
-                                            color: Colors.white,
+                                          decoration: BoxDecoration(
+                                            color: p.surfaceContainerLowest,
                                             shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: p.primary.withValues(alpha: 0.3),
+                                            ),
                                           ),
-                                          child: const Icon(
+                                          child: Icon(
                                             Icons.location_on_outlined,
-                                            color: AppTheme.emeraldPrimary,
+                                            color: p.primary,
                                             size: 26,
                                           ),
                                         ),
@@ -439,22 +442,21 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
                           ),
                         ),
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 16),
                       Align(
                         alignment: Alignment.centerLeft,
-                        child: StatusPill(
-                          label: _GpsViewStateHelper.formatAkurasiLabel(akurasi, ambang),
-                          bg: isAccurateEnough ? AppTheme.sageSoft : AppTheme.amberSoft,
-                          fg: isAccurateEnough ? AppTheme.emeraldPrimary : AppTheme.amberText,
+                        child: StatusPill.fromStatus(
+                          isAccurateEnough ? 'HADIR' : 'TELAT',
+                          labelOverride: _GpsViewStateHelper.formatAkurasiLabel(akurasi, ambang),
                         ),
                       ),
                       const SizedBox(height: 12),
-                      const Text(
+                      Text(
                         'Siap mencatat kehadiran',
                         style: TextStyle(
                           fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textPrimary,
+                          fontWeight: FontWeight.w400,
+                          color: p.onSurface,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -462,9 +464,9 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
                         isAccurateEnough
                             ? 'Koordinat perangkat telah terbaca. Tekan tombol di bawah untuk memvalidasi di server dan mencatat absensi.'
                             : 'Akurasi GPS belum optimal. Anda dapat memperbarui lokasi di area lebih terbuka sebelum mengirim.',
-                        style: const TextStyle(fontSize: 13, color: AppTheme.textMuted, height: 1.45),
+                        style: TextStyle(fontSize: 13, color: p.onSurfaceVariant, height: 1.45),
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 16),
                       SmpnCard(
                         padding: const EdgeInsets.all(16),
                         child: Column(
@@ -472,39 +474,41 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
                           children: [
                             Text(
                               tanggalText,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.textPrimary,
+                                fontWeight: FontWeight.w600,
+                                color: p.onSurface,
                               ),
                             ),
                             const SizedBox(height: 4),
-                            const Text(
+                            Text(
                               'Jam kehadiran dan validasi radius diproses di server.',
-                              style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                              style: TextStyle(fontSize: 13, color: p.onSurfaceVariant),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 22),
+                      const SizedBox(height: 20),
                       PrimaryActionButton(
                         label: 'Kirim absensi GPS',
+                        icon: Icons.send_rounded,
                         loading: _submitting,
                         onPressed: _refreshingLoc ? null : _submitGps,
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       SecondaryActionButton(
                         label: _refreshingLoc ? 'Memperbarui lokasi...' : 'Perbarui lokasi GPS',
+                        icon: Icons.refresh_rounded,
                         onPressed: (_submitting || _refreshingLoc) ? null : _refreshLocationOnly,
                       ),
                       const SizedBox(height: 8),
                       Center(
                         child: TextButton(
                           onPressed: _backToHome,
-                          child: const Text(
+                          child: Text(
                             'Kembali',
                             style: TextStyle(
-                              color: AppTheme.textMuted,
+                              color: p.onSurfaceVariant,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -525,7 +529,7 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
           _gpsResult?['tanggal']?.toString() ?? _today?['tanggal']?.toString(),
         );
         return _maybeWrap(Scaffold(
-          backgroundColor: AppTheme.pageBg,
+          backgroundColor: Colors.transparent,
           body: SafeArea(
             child: Column(
               children: [
@@ -543,33 +547,34 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
                         Container(
                           width: 92,
                           height: 92,
-                          decoration: const BoxDecoration(
-                            color: AppTheme.sageSoft,
+                          decoration: BoxDecoration(
+                            color: p.successContainer,
                             shape: BoxShape.circle,
+                            border: Border.all(color: p.success.withValues(alpha: 0.45)),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.check_rounded,
-                            color: AppTheme.emeraldPrimary,
-                            size: 40,
+                            color: p.onSuccessContainer,
+                            size: 42,
                           ),
                         ),
-                        const SizedBox(height: 24),
-                        const Text(
+                        const SizedBox(height: 22),
+                        Text(
                           'Anda sudah absen',
                           style: TextStyle(
                             fontSize: 24,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary,
+                            fontWeight: FontWeight.w400,
+                            color: p.onSurface,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
                         Text(
                           'Jam absen $jamMenit WIB • $tgl',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 14, color: AppTheme.textMuted),
+                          style: AppTheme.monoStyle(context, fontSize: 13),
                         ),
-                        const SizedBox(height: 20),
-                        StatusPill.fromStatus(status, uppercase: true),
+                        const SizedBox(height: 18),
+                        StatusPill.fromStatus(status, uppercase: true, showDot: true),
                         const Spacer(flex: 2),
                         PrimaryActionButton(
                           label: 'Kembali ke beranda',
@@ -590,7 +595,7 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
         final jamKirim = formatJamMenit(fotoAktif?['waktuPengajuan']?.toString());
         final tglLengkap = formatTanggalLengkapStr(_today?['tanggal']?.toString());
         return _maybeWrap(Scaffold(
-          backgroundColor: AppTheme.pageBg,
+          backgroundColor: Colors.transparent,
           body: SafeArea(
             child: Column(
               children: [
@@ -607,52 +612,49 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
                         child: Container(
                           width: 88,
                           height: 88,
-                          decoration: const BoxDecoration(
-                            color: AppTheme.amberSoft,
+                          decoration: BoxDecoration(
+                            color: p.warningContainer,
                             shape: BoxShape.circle,
+                            border: Border.all(color: p.warning.withValues(alpha: 0.45)),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.access_time_rounded,
-                            color: AppTheme.amberText,
+                            color: p.onWarningContainer,
                             size: 38,
                           ),
                         ),
                       ),
                       const SizedBox(height: 18),
-                      const Center(
+                      Center(
                         child: Text(
                           'Menunggu persetujuan',
                           style: TextStyle(
-                            fontSize: 23,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w400,
+                            color: p.onSurface,
                           ),
                         ),
                       ),
                       const SizedBox(height: 8),
-                      const Center(
+                      Center(
                         child: Text(
                           'Pengajuan sudah terkirim. Admin/guru akan memeriksa foto dan alasan Anda.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 13, color: AppTheme.textMuted, height: 1.45),
+                          style: TextStyle(fontSize: 13, color: p.onSurfaceVariant, height: 1.45),
                         ),
                       ),
-                      const SizedBox(height: 22),
+                      const SizedBox(height: 20),
                       SmpnCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const StatusPill(
-                              label: 'MENUNGGU',
-                              bg: AppTheme.amberSoft,
-                              fg: AppTheme.amberText,
-                            ),
+                            const StatusPill.fromStatus('PENDING', uppercase: true, showDot: true),
                             const SizedBox(height: 14),
-                            _kvRow('Metode', 'Foto alternatif'),
+                            _kvRow(context, 'Metode', 'Foto alternatif', isMono: false),
                             const SizedBox(height: 10),
-                            _kvRow('Dikirim', '$jamKirim WIB'),
+                            _kvRow(context, 'Dikirim', '$jamKirim WIB', isMono: true),
                             const SizedBox(height: 10),
-                            _kvRow('Kehadiran', 'Belum disahkan'),
+                            _kvRow(context, 'Kehadiran', 'Belum disahkan', isMono: false),
                           ],
                         ),
                       ),
@@ -660,15 +662,15 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: AppTheme.mutedSurface,
-                          borderRadius: BorderRadius.circular(14),
+                          color: p.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Tidak perlu mengirim ulang.\nHasil keputusan akan muncul di riwayat.',
-                          style: TextStyle(fontSize: 12.5, color: AppTheme.textMuted, height: 1.45),
+                          style: TextStyle(fontSize: 12.5, color: p.onSurfaceVariant, height: 1.45),
                         ),
                       ),
-                      const SizedBox(height: 22),
+                      const SizedBox(height: 20),
                       PrimaryActionButton(
                         label: 'Lihat riwayat',
                         onPressed: () {
@@ -689,7 +691,7 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
 
       case _GpsViewState.problem:
         return _maybeWrap(Scaffold(
-          backgroundColor: AppTheme.pageBg,
+          backgroundColor: Colors.transparent,
           body: SafeArea(
             child: Column(
               children: [
@@ -706,25 +708,26 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
                         child: Container(
                           width: 88,
                           height: 88,
-                          decoration: const BoxDecoration(
-                            color: AppTheme.amberSoft,
+                          decoration: BoxDecoration(
+                            color: p.warningContainer,
                             shape: BoxShape.circle,
+                            border: Border.all(color: p.warning.withValues(alpha: 0.45)),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.location_on_outlined,
-                            color: AppTheme.amberText,
+                            color: p.onWarningContainer,
                             size: 38,
                           ),
                         ),
                       ),
                       const SizedBox(height: 18),
-                      const Text(
+                      Text(
                         'Lokasi belum dapat divalidasi',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textPrimary,
+                          fontWeight: FontWeight.w400,
+                          color: p.onSurface,
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -732,10 +735,10 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
                         _problemMessage ??
                             'Aktifkan izin lokasi dan coba kembali. Pastikan Anda berada di area sekolah.',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 13, color: AppTheme.textMuted, height: 1.45),
+                        style: TextStyle(fontSize: 13, color: p.onSurfaceVariant, height: 1.45),
                       ),
-                      const SizedBox(height: 22),
-                      const SmpnCard(
+                      const SizedBox(height: 20),
+                      SmpnCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -743,56 +746,58 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
                               'Masih mengalami kendala?',
                               style: TextStyle(
                                 fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.textPrimary,
+                                fontWeight: FontWeight.w600,
+                                color: p.onSurface,
                               ),
                             ),
-                            SizedBox(height: 8),
+                            const SizedBox(height: 6),
                             Text(
                               'Anda dapat mengajukan foto wajah beserta alasan untuk diperiksa oleh admin/guru.',
                               style: TextStyle(
                                 fontSize: 13,
-                                color: AppTheme.textMuted,
+                                color: p.onSurfaceVariant,
                                 height: 1.45,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 22),
                       if (_failureType == LocationFailureType.serviceDisabled) ...[
                         PrimaryActionButton(
                           label: 'Buka Pengaturan GPS',
                           onPressed: () => LocationService.openLocationSettings(),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                       ] else if (_failureType == LocationFailureType.permissionDeniedForever) ...[
                         PrimaryActionButton(
                           label: 'Buka Pengaturan Izin',
                           onPressed: () => LocationService.openAppSettings(),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                       ],
                       PrimaryActionButton(
                         label: 'Coba GPS lagi',
+                        icon: Icons.refresh_rounded,
                         onPressed: _initCheck,
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       SecondaryActionButton(
                         label: 'Ajukan dengan foto',
+                        icon: Icons.photo_camera_outlined,
                         onPressed: () async {
                           final changed = await context.push<bool>('/siswa/foto');
-                          if (changed == true) await _initCheck();
+                          if (mounted && changed == true) await _initCheck();
                         },
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       Center(
                         child: TextButton(
                           onPressed: () => context.push('/siswa/kendala'),
-                          child: const Text(
+                          child: Text(
                             'Laporkan kendala',
                             style: TextStyle(
-                              color: AppTheme.emeraldPrimary,
+                              color: p.primary,
                               fontWeight: FontWeight.w600,
                               fontSize: 14,
                             ),
@@ -809,18 +814,26 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
     }
   }
 
-  Widget _kvRow(String label, String value) {
+  Widget _kvRow(BuildContext context, String label, String value, {bool isMono = false}) {
+    final p = context.palette;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(fontSize: 13, color: AppTheme.textMuted)),
+        Text(label, style: TextStyle(fontSize: 13, color: p.onSurfaceVariant)),
         Text(
           value,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.textPrimary,
-          ),
+          style: isMono
+              ? AppTheme.monoStyle(
+                  context,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: p.onSurface,
+                )
+              : TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: p.onSurface,
+                ),
         ),
       ],
     );
@@ -828,10 +841,16 @@ class _GpsValidasiScreenState extends State<GpsValidasiScreen> with WidgetsBindi
 }
 
 class _SchoolMapMockPainter extends CustomPainter {
+  final bool isDark;
+
+  _SchoolMapMockPainter({required this.isDark});
+
   @override
   void paint(Canvas canvas, Size size) {
     final roadPaint = Paint()
-      ..color = Colors.white
+      ..color = isDark
+          ? const Color(0xFF60B2FF).withValues(alpha: 0.16)
+          : Colors.white.withValues(alpha: 0.85)
       ..strokeWidth = 7
       ..style = PaintingStyle.stroke;
 
@@ -842,5 +861,6 @@ class _SchoolMapMockPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _SchoolMapMockPainter oldDelegate) =>
+      oldDelegate.isDark != isDark;
 }

@@ -65,9 +65,11 @@ class _KendalaScreenState extends State<KendalaScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+
     return MobileFrameWrapper(
       child: Scaffold(
-        backgroundColor: AppTheme.pageBg,
+        backgroundColor: Colors.transparent,
         body: SafeArea(
           child: Column(
             children: [
@@ -80,53 +82,72 @@ class _KendalaScreenState extends State<KendalaScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                   children: [
-                    DropdownButtonFormField<String>(
-                      value: _jenis,
-                      decoration: const InputDecoration(labelText: 'Jenis kendala'),
-                      items: const [
-                        DropdownMenuItem(value: 'HP_RUSAK', child: Text('HP Rusak / Bermasalah')),
-                        DropdownMenuItem(
-                          value: 'TIDAK_ADA_KUOTA',
-                          child: Text('Tidak Ada Kuota / Sinyal'),
-                        ),
-                        DropdownMenuItem(value: 'TIDAK_PUNYA_HP', child: Text('Tidak Punya HP')),
-                        DropdownMenuItem(value: 'LAINNYA', child: Text('Kendala Urgent Lainnya')),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setState(() => _jenis = v);
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: _ketCtrl,
-                      maxLines: 4,
-                      decoration: const InputDecoration(
-                        labelText: 'Keterangan lengkap kendala',
-                        hintText: 'Jelaskan kendala yang dialami saat mencoba absen...',
-                      ),
-                    ),
-                    if (_feedback != null) ...[
-                      const SizedBox(height: 14),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: _isError ? AppTheme.roseSoft : AppTheme.sageSoft,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          _feedback!,
-                          style: TextStyle(
-                            color: _isError ? AppTheme.roseText : AppTheme.emeraldPrimary,
-                            fontSize: 13,
+                    SmpnCard(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          DropdownButtonFormField<String>(
+                            // ignore: deprecated_member_use
+                            value: _jenis,
+                            decoration: const InputDecoration(labelText: 'Jenis kendala'),
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'HP_RUSAK',
+                                child: Text('HP Rusak / Bermasalah'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'TIDAK_ADA_KUOTA',
+                                child: Text('Tidak Ada Kuota / Sinyal'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'TIDAK_PUNYA_HP',
+                                child: Text('Tidak Punya HP'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'LAINNYA',
+                                child: Text('Kendala Urgent Lainnya'),
+                              ),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) setState(() => _jenis = v);
+                            },
                           ),
-                        ),
+                          const SizedBox(height: 16),
+                          TextField(
+                            controller: _ketCtrl,
+                            maxLines: 4,
+                            decoration: const InputDecoration(
+                              labelText: 'Keterangan lengkap kendala',
+                              hintText: 'Jelaskan kendala yang dialami saat mencoba absen...',
+                            ),
+                          ),
+                          if (_feedback != null) ...[
+                            const SizedBox(height: 14),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: _isError ? p.errorContainer : p.successContainer,
+                                borderRadius: BorderRadius.circular(AppRadius.md),
+                              ),
+                              child: Text(
+                                _feedback!,
+                                style: TextStyle(
+                                  color: _isError ? p.onErrorContainer : p.onSuccessContainer,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 20),
+                          PrimaryActionButton(
+                            label: 'Kirim laporan kendala',
+                            icon: Icons.send_rounded,
+                            loading: _submitting,
+                            onPressed: _submit,
+                          ),
+                        ],
                       ),
-                    ],
-                    const SizedBox(height: 22),
-                    PrimaryActionButton(
-                      label: 'Kirim laporan kendala',
-                      loading: _submitting,
-                      onPressed: _submit,
                     ),
                   ],
                 ),

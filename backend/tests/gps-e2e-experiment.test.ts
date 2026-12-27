@@ -30,7 +30,7 @@ interface MockUser {
   isActive: boolean;
   tokenVersion: number;
   mustChangePassword: boolean;
-  siswa?: { id: number; nis: string; kelasId: number; deviceId: string | null };
+  siswa?: { id: number; kelasId: number; deviceId: string | null };
   waliKelas?: { id: number; kelas: { id: number } | null };
   adminPenugasan: Array<{ kelasId: number }>;
 }
@@ -67,7 +67,7 @@ test('Backend GPS E2E Experiment Suite (HTTP + Express + Auth + Service + Geo)',
   // Stateful in-memory database backing the real Prisma singleton
   const state = {
     users: new Map<number, MockUser>(),
-    siswaById: new Map<number, { id: number; penggunaId: number; nis: string; kelasId: number; namaKelas: string; nama: string; deviceId: string | null }>(),
+    siswaById: new Map<number, { id: number; penggunaId: number; kelasId: number; namaKelas: string; nama: string; deviceId: string | null }>(),
     absensiList: [] as Absensi[],
     lokasiList: [] as MockLokasiGps[],
     pengajuanFotoList: [] as Array<{ id: number; absensiId: number; status: StatusPengajuan; alasan: string; waktuPengajuan: Date; waktuKeputusan: Date | null; catatanKeputusan: string | null; pemeriksaNama: string | null }>,
@@ -161,7 +161,6 @@ test('Backend GPS E2E Experiment Suite (HTTP + Express + Auth + Service + Geo)',
     for (let i = 1; i <= studentCount; i++) {
       const deviceId = `android-dev-${i}`;
       const nama = `Siswa Uji ${i}`;
-      const nis = `292${String(i).padStart(3, '0')}`;
       const kelasId = i === 2 ? 2 : 1;
       const namaKelas = kelasId === 1 ? 'VII A' : 'VII B';
       state.users.set(i, {
@@ -172,13 +171,12 @@ test('Backend GPS E2E Experiment Suite (HTTP + Express + Auth + Service + Geo)',
         isActive: true,
         tokenVersion: 0,
         mustChangePassword: false,
-        siswa: { id: i, nis, kelasId, deviceId },
+        siswa: { id: i, kelasId, deviceId },
         adminPenugasan: [],
       });
       state.siswaById.set(i, {
         id: i,
         penggunaId: i,
-        nis,
         kelasId,
         namaKelas,
         nama,
@@ -303,8 +301,8 @@ test('Backend GPS E2E Experiment Suite (HTTP + Express + Auth + Service + Geo)',
     return async (strings: TemplateStringsArray, ...values: unknown[]) => {
       const sql = strings.join(' ');
       if (sql.includes('INSERT INTO absensi')) {
-        const siswaId = Number(values[0]);
-        const tanggal = values[1] as Date;
+        const tanggal = (values[0] instanceof Date ? values[0] : values[1]) as Date;
+        const siswaId = Number(values[0] instanceof Date ? values[1] : values[0]);
         const dk = dateKey(tanggal);
         const exists = state.absensiList.some((a) => a.siswaId === siswaId && dateKey(a.tanggal) === dk);
         if (!exists) {
@@ -312,6 +310,7 @@ test('Backend GPS E2E Experiment Suite (HTTP + Express + Auth + Service + Geo)',
           state.absensiList.push({
             id: state.nextAbsensiId++,
             siswaId,
+            kelasId: state.siswaById.get(siswaId)?.kelasId ?? null,
             tanggal: new Date(tanggal.getTime()),
             jamAbsen: null,
             status: StatusAbsensi.BELUM_ABSEN,
@@ -428,7 +427,6 @@ test('Backend GPS E2E Experiment Suite (HTTP + Express + Auth + Service + Geo)',
             jarakMeter: abs.jarakMeter,
             siswa: {
               id: s.id,
-              nis: s.nis,
               pengguna: { nama: s.nama },
               kelas: { id: s.kelasId, namaKelas: s.namaKelas },
             },
@@ -638,6 +636,7 @@ test('Backend GPS E2E Experiment Suite (HTTP + Express + Auth + Service + Geo)',
     state.absensiList.push({
       id: 999,
       siswaId: 2,
+      kelasId: 2,
       tanggal: new Date(Date.UTC(2026, 10, 26)),
       jamAbsen: new Date('2026-11-25T23:20:00.000Z'),
       status: StatusAbsensi.HADIR,
@@ -887,6 +886,7 @@ test('Backend GPS E2E Experiment Suite (HTTP + Express + Auth + Service + Geo)',
     state.absensiList.push({
       id: state.nextAbsensiId++,
       siswaId: 1,
+      kelasId: 1,
       tanggal: new Date(Date.UTC(2026, 10, 27)),
       jamAbsen: null,
       status: StatusAbsensi.BELUM_ABSEN,
