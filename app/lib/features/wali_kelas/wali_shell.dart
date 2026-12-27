@@ -580,7 +580,7 @@ class _WaliShellState extends ConsumerState<WaliShell> {
                         ] else if (!_isNativeMobile && _pushEnv.needsIosHomeScreenInstall) ...[
                           const SizedBox(height: 6),
                           Text(
-                            'Di iPhone/iPad: ketuk Bagikan → "Tambahkan ke Layar Utama" terlebih dahulu agar push muncul seperti WhatsApp.',
+                            'Di iPhone/iPad: ketuk Bagikan → "Tambahkan ke Layar Utama" terlebih dahulu agar notifikasi dapat aktif.',
                             style: TextStyle(fontSize: 11.5, color: p.onSurfaceVariant),
                           ),
                         ] else if (!_isNativeMobile && !_pushEnv.isSecureContext) ...[
@@ -714,11 +714,9 @@ class _WaliShellState extends ConsumerState<WaliShell> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            _isNativeMobile
-                                ? 'Aktifkan notifikasi Firebase Cloud agar laporan izin/foto langsung masuk ke HP.'
-                                : (_pushEnv.needsIosHomeScreenInstall
-                                    ? 'Tambahkan ke Layar Utama (iPhone) untuk menerima push notifikasi seperti WhatsApp.'
-                                    : 'Aktifkan push notifikasi HP agar laporan izin/foto langsung masuk seperti WhatsApp.'),
+                            (!_isNativeMobile && _pushEnv.needsIosHomeScreenInstall)
+                                ? 'Tambahkan ke Layar Utama (iPhone), lalu aktifkan Notifikasi untuk mendapatkan Pemberitahuan Perizinan Terbaru.'
+                                : 'Aktifkan Notifikasi untuk mendapatkan Pemberitahuan Perizinan Terbaru',
                             style: TextStyle(fontSize: 11.5, color: p.onSurface),
                           ),
                         ),
