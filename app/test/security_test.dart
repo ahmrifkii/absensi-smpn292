@@ -19,7 +19,7 @@ void main() {
     );
     expect(
       SecurityUtils.isSafeExternalUrl(
-        'https://dubozrlgnnibxewtsibv.supabase.co/storage/v1/object/sign/foto/a.jpg',
+        'https://example-project.supabase.co/storage/v1/object/sign/foto/a.jpg',
         allowedHosts: const {'supabase.co'},
       ),
       isTrue,

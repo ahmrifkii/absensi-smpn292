@@ -1,5 +1,5 @@
 -- Migration 004: Periode rentang surat pada pengajuan sakit/izin & tabel langganan Web Push (VAPID)
--- Sudah diterapkan ke database produksi Supabase (dubozrlgnnibxewtsibv).
+-- Sudah diterapkan ke database produksi Supabase.
 
 -- 1. Tambah nilai enum SURAT_RAWAT_INAP pada public."JenisBukti"
 DO $$

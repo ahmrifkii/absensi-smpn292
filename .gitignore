@@ -4,21 +4,46 @@ dist/
 .vercel/
 *.tsbuildinfo
 
-# Environment & secrets
+# Environment & secrets (WAJIB tidak pernah masuk Git)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+google-services.json
+GoogleService-Info.plist
+*firebase-adminsdk*.json
+*service-account*.json
+*serviceAccount*.json
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+vapid*.json
 
-# Flutter / Dart build artifacts
+# Data pribadi / file akun / backup lokal
+DAFTAR_AKUN_STAKEHOLDER.csv
+kartu-login*.csv
+data-siswa*.csv
+*.sql.gz.gpg
+
+# Flutter / Dart build & generated artifacts
 app/.dart_tool/
 app/.flutter-plugins
 app/.flutter-plugins-dependencies
+app/.metadata
+app/pubspec.lock
 app/build/
+app/android/
+app/ios/
 app/android/app/debug/
 app/android/app/release/
 *.apk
 *.aab
 *.ipa
+
+# File cadangan & sementara
+*.bak
+conflict*.txt
 
 # IDE & OS
 .idea/
@@ -26,7 +51,3 @@ app/android/app/release/
 .DS_Store
 Thumbs.db
 *.log
-
-# Kartu login hasil impor siswa (berisi password sementara)
-kartu-login.csv
-*.sql.gz.gpg
