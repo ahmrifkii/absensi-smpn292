@@ -25,6 +25,10 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
   List<dynamic> _auditLogs = [];
   Map<String, dynamic>? _config;
   String? _roleFilter;
+  AccountSortBy _userSortBy = AccountSortBy.nama;
+  bool _userSortAsc = true;
+  SiswaSortBy _siswaSortBy = SiswaSortBy.nama;
+  bool _siswaSortAsc = true;
   bool _loading = true;
   bool _satelliteMap = false;
   String? _error;
@@ -997,6 +1001,176 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
     );
   }
 
+  Widget _buildSortMenuButton({
+    required Key key,
+    required String tooltip,
+    required bool hasActiveFilter,
+    required VoidCallback onPressed,
+  }) {
+    final p = context.palette;
+    return Material(
+      color: hasActiveFilter
+          ? p.primary.withValues(alpha: p.isDark ? 0.24 : 0.12)
+          : p.surfaceContainerHigh,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        side: BorderSide(
+          color: hasActiveFilter ? p.primary.withValues(alpha: 0.6) : p.outlineVariant,
+        ),
+      ),
+      child: SizedBox(
+        width: 46,
+        height: 46,
+        child: IconButton(
+          key: key,
+          tooltip: tooltip,
+          onPressed: onPressed,
+          icon: Badge(
+            isLabelVisible: hasActiveFilter,
+            backgroundColor: p.primary,
+            smallSize: 8,
+            child: Icon(
+              Icons.more_vert_rounded,
+              color: hasActiveFilter ? p.primary : p.onSurface,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSummaryPill({
+    required IconData icon,
+    required String label,
+    required bool highlighted,
+    required VoidCallback onTap,
+  }) {
+    final p = context.palette;
+    return Material(
+      color: highlighted
+          ? p.primary.withValues(alpha: p.isDark ? 0.22 : 0.10)
+          : p.surfaceContainer,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: highlighted ? p.primary.withValues(alpha: 0.45) : p.outlineVariant,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 14,
+                color: highlighted ? p.primary : p.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: highlighted ? FontWeight.w600 : FontWeight.w500,
+                  color: highlighted ? p.primary : p.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showAccountSortSheet() async {
+    final counts = <String?, int>{null: _pengguna.length};
+    for (final raw in _pengguna) {
+      final role = (raw as Map<String, dynamic>)['role']?.toString();
+      if (role != null) {
+        counts[role] = (counts[role] ?? 0) + 1;
+      }
+    }
+
+    final result = await _showResponsiveSortContainer<AccountSortFilterResult>(
+      builder: (ctx) => AccountSortFilterPanel(
+        initialRoleFilter: _roleFilter,
+        initialSortBy: _userSortBy,
+        initialAscending: _userSortAsc,
+        roleCounts: counts,
+        onApply: (value) => Navigator.of(ctx).pop(value),
+        onClose: () => Navigator.of(ctx).pop(),
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() {
+        _roleFilter = result.roleFilter;
+        _userSortBy = result.sortBy;
+        _userSortAsc = result.ascending;
+      });
+    }
+  }
+
+  Future<void> _showSiswaSortSheet() async {
+    final result = await _showResponsiveSortContainer<SiswaSortResult>(
+      builder: (ctx) => SiswaSortPanel(
+        initialSortBy: _siswaSortBy,
+        initialAscending: _siswaSortAsc,
+        onApply: (value) => Navigator.of(ctx).pop(value),
+        onClose: () => Navigator.of(ctx).pop(),
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() {
+        _siswaSortBy = result.sortBy;
+        _siswaSortAsc = result.ascending;
+      });
+    }
+  }
+
+  Future<T?> _showResponsiveSortContainer<T>({
+    required WidgetBuilder builder,
+  }) {
+    final p = context.palette;
+    final isMobile = MediaQuery.sizeOf(context).width < 700;
+    if (isMobile) {
+      return showModalBottomSheet<T>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: p.surfaceContainerHigh,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+        ),
+        builder: (ctx) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+            child: builder(ctx),
+          ),
+        ),
+      );
+    }
+
+    return showDialog<T>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: p.surfaceContainerHigh,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 18, 22, 20),
+            child: builder(ctx),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -1008,23 +1182,26 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
       return Center(child: Text(_error!, style: TextStyle(color: p.error)));
     }
 
-    final userQuery = _userSearchCtrl.text.trim().toLowerCase();
-    final filteredUsers = _pengguna.where((raw) {
-      final u = raw as Map<String, dynamic>;
-      if (_roleFilter != null && u['role'] != _roleFilter) return false;
-      if (userQuery.isEmpty) return true;
-      final hay = '${u['nama']} ${u['username']} ${u['namaKelas'] ?? ''}'.toLowerCase();
-      return hay.contains(userQuery);
-    }).toList();
+    final filteredUsers = filterAndSortAccounts(
+      _pengguna,
+      query: _userSearchCtrl.text,
+      roleFilter: _roleFilter,
+      sortBy: _userSortBy,
+      ascending: _userSortAsc,
+    );
 
-    final siswaQuery = _siswaSearchCtrl.text.trim().toLowerCase();
-    final filteredSiswa = siswaQuery.isEmpty
-        ? _siswa
-        : _siswa.where((raw) {
-            final s = raw as Map<String, dynamic>;
-            final hay = '${s['nama']} ${s['username']} ${s['namaKelas']}'.toLowerCase();
-            return hay.contains(siswaQuery);
-          }).toList();
+    final filteredSiswa = filterAndSortSiswa(
+      _siswa,
+      query: _siswaSearchCtrl.text,
+      sortBy: _siswaSortBy,
+      ascending: _siswaSortAsc,
+    );
+
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    final tabPadding = EdgeInsets.all(isCompact ? 16 : 24);
+    final hasCustomUserFilter =
+        _roleFilter != null || _userSortBy != AccountSortBy.nama || !_userSortAsc;
+    final hasCustomSiswaSort = _siswaSortBy != SiswaSortBy.nama || !_siswaSortAsc;
 
     return DefaultTabController(
       length: 6,
@@ -1055,7 +1232,7 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
               children: [
                 // Tab 1: Kelola Akun Multi-Role
                 Padding(
-                  padding: const EdgeInsets.all(24),
+                  padding: tabPadding,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -1065,14 +1242,15 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
                             child: Text(
                               'Daftar akun seluruh stakeholder',
                               style: TextStyle(
-                                fontSize: 18,
+                                fontSize: isCompact ? 16 : 18,
                                 fontWeight: FontWeight.w400,
                                 color: p.onSurface,
                               ),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           SizedBox(
-                            width: 175,
+                            width: isCompact ? 148 : 175,
                             child: PrimaryActionButton(
                               label: 'Tambah akun',
                               icon: Icons.person_add_outlined,
@@ -1083,42 +1261,79 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
                         ],
                       ),
                       const SizedBox(height: 12),
-                      TextField(
-                        controller: _userSearchCtrl,
-                        onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search_rounded),
-                          hintText: 'Cari nama, username, atau kelas...',
-                          isDense: true,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _userSearchCtrl,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                prefixIcon: const Icon(Icons.search_rounded),
+                                suffixIcon: _userSearchCtrl.text.isNotEmpty
+                                    ? IconButton(
+                                        tooltip: 'Hapus pencarian',
+                                        onPressed: () {
+                                          _userSearchCtrl.clear();
+                                          setState(() {});
+                                        },
+                                        icon: const Icon(Icons.close_rounded, size: 18),
+                                      )
+                                    : null,
+                                hintText: 'Cari nama, username, atau kelas...',
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildSortMenuButton(
+                            key: const Key('account-sort-menu-btn'),
+                            tooltip: 'Filter & Urutkan akun',
+                            hasActiveFilter: hasCustomUserFilter,
+                            onPressed: _showAccountSortSheet,
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,
-                        runSpacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          null,
-                          'SISWA',
-                          'WALI_KELAS',
-                          'ADMIN',
-                          'OPERATOR',
-                          'KEPALA_SEKOLAH',
-                          'WAKIL_KEPALA_SEKOLAH',
-                        ].map((role) {
-                          final active = _roleFilter == role;
-                          return ChoiceChip(
-                            selected: active,
-                            label: Text(role ?? 'Semua (${_pengguna.length})'),
-                            onSelected: (_) => setState(() => _roleFilter = role),
-                          );
-                        }).toList(),
+                          _buildSummaryPill(
+                            icon: Icons.badge_outlined,
+                            label:
+                                'Role: ${accountRoleDisplayLabel(_roleFilter)} (${filteredUsers.length})',
+                            highlighted: _roleFilter != null,
+                            onTap: _showAccountSortSheet,
+                          ),
+                          _buildSummaryPill(
+                            icon: _userSortAsc
+                                ? Icons.arrow_upward_rounded
+                                : Icons.arrow_downward_rounded,
+                            label:
+                                'Urut: ${accountSortByLabel(_userSortBy)} (${_userSortAsc ? 'A-Z' : 'Z-A'})',
+                            highlighted: _userSortBy != AccountSortBy.nama || !_userSortAsc,
+                            onTap: _showAccountSortSheet,
+                          ),
+                          if (hasCustomUserFilter)
+                            ActionChip(
+                              visualDensity: VisualDensity.compact,
+                              avatar: const Icon(Icons.refresh_rounded, size: 16),
+                              label: const Text('Reset', style: TextStyle(fontSize: 12)),
+                              onPressed: () => setState(() {
+                                _roleFilter = null;
+                                _userSortBy = AccountSortBy.nama;
+                                _userSortAsc = true;
+                              }),
+                            ),
+                        ],
                       ),
                       const SizedBox(height: 14),
                       Expanded(
                         child: ListView.builder(
                           itemCount: filteredUsers.length,
                           itemBuilder: (_, i) {
-                            final u = filteredUsers[i] as Map<String, dynamic>;
+                            final u = filteredUsers[i];
                             final adminKelas = (u['adminKelas'] as List<dynamic>? ?? []).join(', ');
                             final namaKelas = u['namaKelas']?.toString();
                             final altInfo = namaKelas != null
@@ -1311,24 +1526,81 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
 
                 // Tab 3: Siswa, Pindah Kelas & Reset Device
                 Padding(
-                  padding: const EdgeInsets.all(24),
+                  padding: tabPadding,
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      TextField(
-                        controller: _siswaSearchCtrl,
-                        onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search_rounded),
-                          hintText: 'Cari nama siswa atau kelas...',
-                          isDense: true,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _siswaSearchCtrl,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                prefixIcon: const Icon(Icons.search_rounded),
+                                suffixIcon: _siswaSearchCtrl.text.isNotEmpty
+                                    ? IconButton(
+                                        tooltip: 'Hapus pencarian',
+                                        onPressed: () {
+                                          _siswaSearchCtrl.clear();
+                                          setState(() {});
+                                        },
+                                        icon: const Icon(Icons.close_rounded, size: 18),
+                                      )
+                                    : null,
+                                hintText: 'Cari nama siswa atau kelas...',
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildSortMenuButton(
+                            key: const Key('siswa-sort-menu-btn'),
+                            tooltip: 'Urutkan siswa',
+                            hasActiveFilter: hasCustomSiswaSort,
+                            onPressed: _showSiswaSortSheet,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _buildSummaryPill(
+                            icon: Icons.groups_outlined,
+                            label: 'Total: ${filteredSiswa.length} siswa',
+                            highlighted: false,
+                            onTap: _showSiswaSortSheet,
+                          ),
+                          _buildSummaryPill(
+                            icon: _siswaSortAsc
+                                ? Icons.arrow_upward_rounded
+                                : Icons.arrow_downward_rounded,
+                            label:
+                                'Urut: ${siswaSortByLabel(_siswaSortBy)} (${_siswaSortAsc ? 'A-Z' : 'Z-A'})',
+                            highlighted: hasCustomSiswaSort,
+                            onTap: _showSiswaSortSheet,
+                          ),
+                          if (hasCustomSiswaSort)
+                            ActionChip(
+                              visualDensity: VisualDensity.compact,
+                              avatar: const Icon(Icons.refresh_rounded, size: 16),
+                              label: const Text('Reset', style: TextStyle(fontSize: 12)),
+                              onPressed: () => setState(() {
+                                _siswaSortBy = SiswaSortBy.nama;
+                                _siswaSortAsc = true;
+                              }),
+                            ),
+                        ],
                       ),
                       const SizedBox(height: 14),
                       Expanded(
                         child: ListView.builder(
                           itemCount: filteredSiswa.length,
                           itemBuilder: (_, i) {
-                            final s = filteredSiswa[i] as Map<String, dynamic>;
+                            final s = filteredSiswa[i];
                             final bound = s['deviceBound'] == true;
                             final isActive = s['isActive'] != false;
                             return Padding(
@@ -2254,6 +2526,525 @@ class _EditAkunDialogState extends State<EditAkunDialog> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Text('Simpan perubahan'),
+        ),
+      ],
+    );
+  }
+}
+
+// ============================================================================
+// Filter & Sorting Engine + Panels (Tab 1 Kelola Akun & Tab 3 Siswa & Device)
+// ============================================================================
+
+enum AccountSortBy { nama, username, role, kelas, status }
+
+enum SiswaSortBy { nama, username, kelas, device }
+
+const List<String?> kAccountRoleFilterOptions = [
+  null,
+  'SISWA',
+  'WALI_KELAS',
+  'ADMIN',
+  'OPERATOR',
+  'KEPALA_SEKOLAH',
+  'WAKIL_KEPALA_SEKOLAH',
+];
+
+String accountRoleDisplayLabel(String? role) {
+  switch (role) {
+    case 'SISWA':
+      return 'Siswa';
+    case 'WALI_KELAS':
+      return 'Wali Kelas';
+    case 'ADMIN':
+      return 'Admin';
+    case 'OPERATOR':
+      return 'Operator';
+    case 'KEPALA_SEKOLAH':
+      return 'Kepala Sekolah';
+    case 'WAKIL_KEPALA_SEKOLAH':
+      return 'Wakil Kepala Sekolah';
+    default:
+      return 'Semua';
+  }
+}
+
+String accountSortByLabel(AccountSortBy sortBy) {
+  switch (sortBy) {
+    case AccountSortBy.nama:
+      return 'Nama';
+    case AccountSortBy.username:
+      return 'Username';
+    case AccountSortBy.role:
+      return 'Role';
+    case AccountSortBy.kelas:
+      return 'Kelas';
+    case AccountSortBy.status:
+      return 'Status';
+  }
+}
+
+String siswaSortByLabel(SiswaSortBy sortBy) {
+  switch (sortBy) {
+    case SiswaSortBy.nama:
+      return 'Nama';
+    case SiswaSortBy.username:
+      return 'Username';
+    case SiswaSortBy.kelas:
+      return 'Kelas';
+    case SiswaSortBy.device:
+      return 'Status Device';
+  }
+}
+
+String _accountKelasSortKey(Map<String, dynamic> u) {
+  final namaKelas = u['namaKelas']?.toString().trim() ?? '';
+  if (namaKelas.isNotEmpty) return namaKelas.toLowerCase();
+  final adminKelas = (u['adminKelas'] as List<dynamic>? ?? [])
+      .map((e) => e.toString().trim())
+      .where((e) => e.isNotEmpty)
+      .join(', ');
+  if (adminKelas.isNotEmpty) return adminKelas.toLowerCase();
+  return '~';
+}
+
+List<Map<String, dynamic>> filterAndSortAccounts(
+  List<dynamic> rawAccounts, {
+  String query = '',
+  String? roleFilter,
+  AccountSortBy sortBy = AccountSortBy.nama,
+  bool ascending = true,
+}) {
+  final cleanQuery = query.trim().toLowerCase();
+  final filtered = rawAccounts
+      .whereType<Map>()
+      .map((e) => Map<String, dynamic>.from(e))
+      .where((u) {
+    if (roleFilter != null && u['role'] != roleFilter) return false;
+    if (cleanQuery.isEmpty) return true;
+    final adminKelas = (u['adminKelas'] as List<dynamic>? ?? []).join(' ');
+    final hay =
+        '${u['nama'] ?? ''} ${u['username'] ?? ''} ${u['namaKelas'] ?? ''} $adminKelas'
+            .toLowerCase();
+    return hay.contains(cleanQuery);
+  }).toList();
+
+  filtered.sort((a, b) {
+    final nameA = (a['nama'] ?? '').toString().toLowerCase();
+    final nameB = (b['nama'] ?? '').toString().toLowerCase();
+    int cmp;
+    switch (sortBy) {
+      case AccountSortBy.nama:
+        cmp = nameA.compareTo(nameB);
+        break;
+      case AccountSortBy.username:
+        final uA = (a['username'] ?? '').toString().toLowerCase();
+        final uB = (b['username'] ?? '').toString().toLowerCase();
+        cmp = uA.compareTo(uB);
+        if (cmp == 0) cmp = nameA.compareTo(nameB);
+        break;
+      case AccountSortBy.role:
+        final rA = accountRoleDisplayLabel(a['role']?.toString()).toLowerCase();
+        final rB = accountRoleDisplayLabel(b['role']?.toString()).toLowerCase();
+        cmp = rA.compareTo(rB);
+        if (cmp == 0) cmp = nameA.compareTo(nameB);
+        break;
+      case AccountSortBy.kelas:
+        final kA = _accountKelasSortKey(a);
+        final kB = _accountKelasSortKey(b);
+        cmp = kA.compareTo(kB);
+        if (cmp == 0) cmp = nameA.compareTo(nameB);
+        break;
+      case AccountSortBy.status:
+        final sA = a['isActive'] == false ? 1 : 0;
+        final sB = b['isActive'] == false ? 1 : 0;
+        cmp = sA.compareTo(sB);
+        if (cmp == 0) cmp = nameA.compareTo(nameB);
+        break;
+    }
+    return ascending ? cmp : -cmp;
+  });
+
+  return filtered;
+}
+
+List<Map<String, dynamic>> filterAndSortSiswa(
+  List<dynamic> rawSiswa, {
+  String query = '',
+  SiswaSortBy sortBy = SiswaSortBy.nama,
+  bool ascending = true,
+}) {
+  final cleanQuery = query.trim().toLowerCase();
+  final filtered = rawSiswa
+      .whereType<Map>()
+      .map((e) => Map<String, dynamic>.from(e))
+      .where((s) {
+    if (cleanQuery.isEmpty) return true;
+    final hay =
+        '${s['nama'] ?? ''} ${s['username'] ?? ''} ${s['namaKelas'] ?? ''}'.toLowerCase();
+    return hay.contains(cleanQuery);
+  }).toList();
+
+  filtered.sort((a, b) {
+    final nameA = (a['nama'] ?? '').toString().toLowerCase();
+    final nameB = (b['nama'] ?? '').toString().toLowerCase();
+    int cmp;
+    switch (sortBy) {
+      case SiswaSortBy.nama:
+        cmp = nameA.compareTo(nameB);
+        break;
+      case SiswaSortBy.username:
+        final uA = (a['username'] ?? '').toString().toLowerCase();
+        final uB = (b['username'] ?? '').toString().toLowerCase();
+        cmp = uA.compareTo(uB);
+        if (cmp == 0) cmp = nameA.compareTo(nameB);
+        break;
+      case SiswaSortBy.kelas:
+        final kA = (a['namaKelas'] ?? '~').toString().toLowerCase();
+        final kB = (b['namaKelas'] ?? '~').toString().toLowerCase();
+        cmp = kA.compareTo(kB);
+        if (cmp == 0) cmp = nameA.compareTo(nameB);
+        break;
+      case SiswaSortBy.device:
+        final dA = a['deviceBound'] == true ? 0 : 1;
+        final dB = b['deviceBound'] == true ? 0 : 1;
+        cmp = dA.compareTo(dB);
+        if (cmp == 0) cmp = nameA.compareTo(nameB);
+        break;
+    }
+    return ascending ? cmp : -cmp;
+  });
+
+  return filtered;
+}
+
+class AccountSortFilterResult {
+  final String? roleFilter;
+  final AccountSortBy sortBy;
+  final bool ascending;
+
+  const AccountSortFilterResult({
+    required this.roleFilter,
+    required this.sortBy,
+    required this.ascending,
+  });
+}
+
+class AccountSortFilterPanel extends StatefulWidget {
+  final String? initialRoleFilter;
+  final AccountSortBy initialSortBy;
+  final bool initialAscending;
+  final Map<String?, int> roleCounts;
+  final ValueChanged<AccountSortFilterResult> onApply;
+  final VoidCallback onClose;
+
+  const AccountSortFilterPanel({
+    super.key,
+    required this.initialRoleFilter,
+    required this.initialSortBy,
+    required this.initialAscending,
+    required this.roleCounts,
+    required this.onApply,
+    required this.onClose,
+  });
+
+  @override
+  State<AccountSortFilterPanel> createState() => _AccountSortFilterPanelState();
+}
+
+class _AccountSortFilterPanelState extends State<AccountSortFilterPanel> {
+  late String? _roleFilter;
+  late AccountSortBy _sortBy;
+  late bool _ascending;
+
+  @override
+  void initState() {
+    super.initState();
+    _roleFilter = widget.initialRoleFilter;
+    _sortBy = widget.initialSortBy;
+    _ascending = widget.initialAscending;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.tune_rounded, color: p.primary, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Filter & Urutkan Akun',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontFamily,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: p.onSurface,
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: widget.onClose,
+              icon: const Icon(Icons.close_rounded, size: 20),
+              tooltip: 'Tutup',
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Jenis Role',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: p.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: kAccountRoleFilterOptions.map((role) {
+            final count = widget.roleCounts[role] ?? 0;
+            final label = '${accountRoleDisplayLabel(role)} ($count)';
+            return ChoiceChip(
+              selected: _roleFilter == role,
+              label: Text(label),
+              onSelected: (_) => setState(() => _roleFilter = role),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Urutkan berdasarkan',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: p.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: AccountSortBy.values.map((option) {
+            return ChoiceChip(
+              selected: _sortBy == option,
+              label: Text(accountSortByLabel(option)),
+              onSelected: (_) => setState(() => _sortBy = option),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Arah Urutan',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: p.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment<bool>(
+              value: true,
+              label: Text('A - Z'),
+              icon: Icon(Icons.arrow_upward_rounded, size: 18),
+            ),
+            ButtonSegment<bool>(
+              value: false,
+              label: Text('Z - A'),
+              icon: Icon(Icons.arrow_downward_rounded, size: 18),
+            ),
+          ],
+          selected: {_ascending},
+          onSelectionChanged: (sel) {
+            if (sel.isNotEmpty) {
+              setState(() => _ascending = sel.first);
+            }
+          },
+        ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => setState(() {
+                  _roleFilter = null;
+                  _sortBy = AccountSortBy.nama;
+                  _ascending = true;
+                }),
+                child: const Text('Reset'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton(
+                onPressed: () => widget.onApply(
+                  AccountSortFilterResult(
+                    roleFilter: _roleFilter,
+                    sortBy: _sortBy,
+                    ascending: _ascending,
+                  ),
+                ),
+                child: const Text('Terapkan'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class SiswaSortResult {
+  final SiswaSortBy sortBy;
+  final bool ascending;
+
+  const SiswaSortResult({
+    required this.sortBy,
+    required this.ascending,
+  });
+}
+
+class SiswaSortPanel extends StatefulWidget {
+  final SiswaSortBy initialSortBy;
+  final bool initialAscending;
+  final ValueChanged<SiswaSortResult> onApply;
+  final VoidCallback onClose;
+
+  const SiswaSortPanel({
+    super.key,
+    required this.initialSortBy,
+    required this.initialAscending,
+    required this.onApply,
+    required this.onClose,
+  });
+
+  @override
+  State<SiswaSortPanel> createState() => _SiswaSortPanelState();
+}
+
+class _SiswaSortPanelState extends State<SiswaSortPanel> {
+  late SiswaSortBy _sortBy;
+  late bool _ascending;
+
+  @override
+  void initState() {
+    super.initState();
+    _sortBy = widget.initialSortBy;
+    _ascending = widget.initialAscending;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.sort_rounded, color: p.primary, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Urutkan Daftar Siswa',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontFamily,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: p.onSurface,
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: widget.onClose,
+              icon: const Icon(Icons.close_rounded, size: 20),
+              tooltip: 'Tutup',
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Urutkan berdasarkan',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: p.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: SiswaSortBy.values.map((option) {
+            return ChoiceChip(
+              selected: _sortBy == option,
+              label: Text(siswaSortByLabel(option)),
+              onSelected: (_) => setState(() => _sortBy = option),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Arah Urutan',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: p.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment<bool>(
+              value: true,
+              label: Text('A - Z'),
+              icon: Icon(Icons.arrow_upward_rounded, size: 18),
+            ),
+            ButtonSegment<bool>(
+              value: false,
+              label: Text('Z - A'),
+              icon: Icon(Icons.arrow_downward_rounded, size: 18),
+            ),
+          ],
+          selected: {_ascending},
+          onSelectionChanged: (sel) {
+            if (sel.isNotEmpty) {
+              setState(() => _ascending = sel.first);
+            }
+          },
+        ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => setState(() {
+                  _sortBy = SiswaSortBy.nama;
+                  _ascending = true;
+                }),
+                child: const Text('Reset'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton(
+                onPressed: () => widget.onApply(
+                  SiswaSortResult(
+                    sortBy: _sortBy,
+                    ascending: _ascending,
+                  ),
+                ),
+                child: const Text('Terapkan'),
+              ),
+            ),
+          ],
         ),
       ],
     );

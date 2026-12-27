@@ -528,4 +528,145 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('filterAndSortAccounts & filterAndSortSiswa', () {
+    final users = <Map<String, dynamic>>[
+      {'id': 1, 'nama': 'Zaki Pratama', 'username': 'zaki01', 'role': 'SISWA', 'namaKelas': 'VIII A', 'isActive': true},
+      {'id': 2, 'nama': 'Budi Santoso', 'username': 'admin01', 'role': 'ADMIN', 'adminKelas': ['VII A', 'VII B'], 'isActive': true},
+      {'id': 3, 'nama': 'Citra Dewi', 'username': 'wali.7b', 'role': 'WALI_KELAS', 'namaKelas': 'VII B', 'isActive': true},
+      {'id': 4, 'nama': 'Aditya Putra', 'username': 'adit02', 'role': 'SISWA', 'namaKelas': 'VII A', 'isActive': false},
+      {'id': 5, 'nama': 'Operator Utama', 'username': 'op292', 'role': 'OPERATOR', 'isActive': true},
+    ];
+
+    test('filter role dan query (termasuk adminKelas) bekerja benar', () {
+      final onlySiswa = filterAndSortAccounts(users, roleFilter: 'SISWA');
+      expect(onlySiswa.map((e) => e['id']).toList(), [4, 1]);
+
+      final searchAdminKelas = filterAndSortAccounts(users, query: 'vii b');
+      expect(searchAdminKelas.map((e) => e['id']).toList(), [2, 3]);
+    });
+
+    test('sorting nama, username, role, kelas, status untuk A-Z dan Z-A', () {
+      final byNamaDesc = filterAndSortAccounts(users, sortBy: AccountSortBy.nama, ascending: false);
+      expect(byNamaDesc.first['nama'], 'Zaki Pratama');
+      expect(byNamaDesc.last['nama'], 'Aditya Putra');
+
+      final byUserAsc = filterAndSortAccounts(users, sortBy: AccountSortBy.username, ascending: true);
+      expect(byUserAsc.first['username'], 'adit02');
+      expect(byUserAsc.last['username'], 'zaki01');
+
+      final byRoleAsc = filterAndSortAccounts(users, sortBy: AccountSortBy.role, ascending: true);
+      expect(byRoleAsc.first['role'], 'ADMIN');
+      expect(byRoleAsc.last['role'], 'WALI_KELAS');
+
+      final byKelasAsc = filterAndSortAccounts(users, sortBy: AccountSortBy.kelas, ascending: true);
+      expect(byKelasAsc.first['namaKelas'], 'VII A');
+      expect(byKelasAsc.last['nama'], 'Operator Utama');
+
+      final byStatusAsc = filterAndSortAccounts(users, sortBy: AccountSortBy.status, ascending: true);
+      expect(byStatusAsc.last['isActive'], false);
+    });
+
+    test('filterAndSortSiswa mendukung sorting nama, kelas, device A-Z/Z-A', () {
+      final siswa = <Map<String, dynamic>>[
+        {'id': 1, 'nama': 'Rina', 'username': 's02', 'namaKelas': 'VIII A', 'deviceBound': false},
+        {'id': 2, 'nama': 'Andi', 'username': 's01', 'namaKelas': 'VII B', 'deviceBound': true},
+        {'id': 3, 'nama': 'Beni', 'username': 's03', 'namaKelas': 'VII A', 'deviceBound': true},
+      ];
+
+      final byKelasAsc = filterAndSortSiswa(siswa, sortBy: SiswaSortBy.kelas, ascending: true);
+      expect(byKelasAsc.map((e) => e['nama']).toList(), ['Beni', 'Andi', 'Rina']);
+
+      final byDeviceDesc = filterAndSortSiswa(siswa, sortBy: SiswaSortBy.device, ascending: false);
+      expect(byDeviceDesc.first['nama'], 'Rina');
+    });
+  });
+
+  group('AccountSortFilterPanel widget', () {
+    testWidgets('Mobile Dark Mode (390x844): pilih role, sort username & Z-A lalu Terapkan',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      AccountSortFilterResult? applied;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: AccountSortFilterPanel(
+                initialRoleFilter: null,
+                initialSortBy: AccountSortBy.nama,
+                initialAscending: true,
+                roleCounts: const {
+                  null: 10,
+                  'SISWA': 6,
+                  'WALI_KELAS': 2,
+                  'ADMIN': 1,
+                  'OPERATOR': 1,
+                },
+                onApply: (res) => applied = res,
+                onClose: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Wali Kelas (2)'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Username'));
+      await tester.tap(find.text('Z - A'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Terapkan'));
+      await tester.pumpAndSettle();
+
+      expect(applied, isNotNull);
+      expect(applied!.roleFilter, 'WALI_KELAS');
+      expect(applied!.sortBy, AccountSortBy.username);
+      expect(applied!.ascending, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Desktop Light Mode (1280x800): Reset mengembalikan Semua + Nama + A-Z',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      AccountSortFilterResult? applied;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 460,
+                child: AccountSortFilterPanel(
+                  initialRoleFilter: 'SISWA',
+                  initialSortBy: AccountSortBy.kelas,
+                  initialAscending: false,
+                  roleCounts: const {null: 10, 'SISWA': 6},
+                  onApply: (res) => applied = res,
+                  onClose: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Reset'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Terapkan'));
+      await tester.pumpAndSettle();
+
+      expect(applied, isNotNull);
+      expect(applied!.roleFilter, isNull);
+      expect(applied!.sortBy, AccountSortBy.nama);
+      expect(applied!.ascending, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  });
 }
