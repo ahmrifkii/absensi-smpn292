@@ -5,6 +5,7 @@ import '../../core/auth/auth_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/liquid_glass.dart';
 import '../../core/widgets/smpn_widgets.dart';
+import '../auth/change_password_screen.dart';
 
 class SiswaProfilScreen extends ConsumerWidget {
   const SiswaProfilScreen({super.key});
@@ -108,6 +109,14 @@ class SiswaProfilScreen extends ConsumerWidget {
                 title: 'Laporkan Kendala Absensi',
                 subtitle: 'HP rusak, tidak ada kuota, atau kendala darurat ke wali kelas.',
                 onTap: () => context.push('/siswa/kendala'),
+              ),
+              const SizedBox(height: 10),
+              _menuTile(
+                context,
+                icon: Icons.lock_reset_rounded,
+                title: 'Ubah Kata Sandi',
+                subtitle: 'Ganti kata sandi akun Anda kapan saja agar tetap aman dan mudah diingat.',
+                onTap: () => showChangePasswordDialog(context),
               ),
               const SizedBox(height: 22),
               SecondaryActionButton(

@@ -2,6 +2,8 @@ import 'package:absensi_smpn292/core/routing/app_router.dart';
 import 'package:absensi_smpn292/core/services/native_fcm_service.dart';
 import 'package:absensi_smpn292/core/services/web_notification_bridge.dart';
 import 'package:absensi_smpn292/core/theme/app_theme.dart';
+import 'package:absensi_smpn292/core/widgets/smpn_widgets.dart';
+import 'package:absensi_smpn292/features/auth/change_password_screen.dart';
 import 'package:absensi_smpn292/features/siswa/pengajuan_izin_screen.dart';
 import 'package:absensi_smpn292/features/siswa/siswa_profil_screen.dart';
 import 'package:flutter/material.dart';
@@ -82,6 +84,7 @@ void main() {
 
     expect(find.text('Pengajuan Sakit / Izin'), findsOneWidget);
     expect(find.text('Laporkan Kendala Absensi'), findsOneWidget);
+    expect(find.text('Ubah Kata Sandi'), findsOneWidget);
     expect(find.text('Peta Pengalaman (Panduan Demo)'), findsNothing);
     expect(find.text('Panduan demo'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -118,5 +121,120 @@ void main() {
     expect(res.supported, isFalse);
     expect(res.tokenRegistered, isFalse);
     expect(consumePendingNativeFcmTab(), isNull);
+  });
+
+  testWidgets('ChangePasswordDialog validasi dan submit sukses di Mobile Dark Mode',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    String? sentOld;
+    String? sentNew;
+    bool? dialogResult;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    dialogResult = await showChangePasswordDialog(
+                      context,
+                      onSubmit: (o, n) async {
+                        sentOld = o;
+                        sentNew = n;
+                      },
+                    );
+                  },
+                  child: const Text('Buka Sandi'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Buka Sandi'));
+    await tester.pumpAndSettle();
+
+    // Sandi lama kosong
+    await tester.tap(find.widgetWithText(FilledButton, 'Simpan sandi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kata sandi lama wajib diisi.'), findsOneWidget);
+
+    // Konfirmasi tidak cocok
+    await tester.enterText(find.widgetWithText(TextField, 'Kata sandi lama'), 'smp292jakbar');
+    await tester.enterText(find.widgetWithText(TextField, 'Kata sandi baru'), 'SandiBaru99');
+    await tester.enterText(find.widgetWithText(TextField, 'Ulangi kata sandi baru'), 'Beda9999');
+    await tester.tap(find.widgetWithText(FilledButton, 'Simpan sandi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Konfirmasi kata sandi baru tidak sama.'), findsOneWidget);
+
+    // Valid -> submit sukses
+    await tester.enterText(find.widgetWithText(TextField, 'Ulangi kata sandi baru'), 'SandiBaru99');
+    await tester.tap(find.widgetWithText(FilledButton, 'Simpan sandi'));
+    await tester.pumpAndSettle();
+
+    expect(sentOld, 'smp292jakbar');
+    expect(sentNew, 'SandiBaru99');
+    expect(dialogResult, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('DesktopSidebarShell menampilkan Ubah kata sandi di desktop & mobile',
+      (tester) async {
+    int tappedCount = 0;
+
+    // Desktop >= 900
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: DesktopSidebarShell(
+            roleHeader: 'Ruang operator',
+            userName: 'Operator Utama',
+            menuLabels: const ['Master data'],
+            activeIndex: 0,
+            onSelect: (_) {},
+            onChangePassword: () => tappedCount++,
+            onLogout: () {},
+            body: const SizedBox.shrink(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Ubah kata sandi'), findsOneWidget);
+    await tester.tap(find.text('Ubah kata sandi'));
+    expect(tappedCount, 1);
+
+    // Mobile < 900
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: DesktopSidebarShell(
+            roleHeader: 'Ruang operator',
+            userName: 'Operator Utama',
+            menuLabels: const ['Master data'],
+            activeIndex: 0,
+            onSelect: (_) {},
+            onChangePassword: () => tappedCount++,
+            onLogout: () {},
+            body: const SizedBox.shrink(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Ubah kata sandi'));
+    expect(tappedCount, 2);
+    expect(tester.takeException(), isNull);
   });
 }

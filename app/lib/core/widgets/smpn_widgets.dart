@@ -665,6 +665,7 @@ class DesktopSidebarShell extends StatelessWidget {
   final int activeIndex;
   final ValueChanged<int> onSelect;
   final VoidCallback onLogout;
+  final VoidCallback? onChangePassword;
   final Widget body;
 
   const DesktopSidebarShell({
@@ -676,6 +677,7 @@ class DesktopSidebarShell extends StatelessWidget {
     required this.activeIndex,
     required this.onSelect,
     required this.onLogout,
+    this.onChangePassword,
     required this.body,
   });
 
@@ -750,6 +752,35 @@ class DesktopSidebarShell extends StatelessWidget {
                           const Spacer(),
                           Divider(color: p.outlineVariant.withValues(alpha: 0.55)),
                           const SizedBox(height: 8),
+                          if (onChangePassword != null) ...[
+                            InkWell(
+                              onTap: onChangePassword,
+                              borderRadius: BorderRadius.circular(AppRadius.full),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.lock_reset_rounded, size: 18, color: p.onSurface),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        'Ubah kata sandi',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: AppTheme.fontFamily,
+                                          color: p.onSurface,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                          ],
                           InkWell(
                             onTap: onLogout,
                             borderRadius: BorderRadius.circular(AppRadius.full),
@@ -759,13 +790,17 @@ class DesktopSidebarShell extends StatelessWidget {
                                 children: [
                                   Icon(Icons.logout_rounded, size: 18, color: p.error),
                                   const SizedBox(width: 10),
-                                  Text(
-                                    'Keluar',
-                                    style: TextStyle(
-                                      fontFamily: AppTheme.fontFamily,
-                                      color: p.error,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
+                                  Expanded(
+                                    child: Text(
+                                      'Keluar',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontFamily,
+                                        color: p.error,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -859,11 +894,11 @@ class DesktopSidebarShell extends StatelessWidget {
         return Scaffold(
           backgroundColor: Colors.transparent,
           appBar: AppBar(
-            titleSpacing: 16,
+            titleSpacing: 12,
             title: Row(
               children: [
                 const LogoCrestBadge.mobileHeader(),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -874,7 +909,7 @@ class DesktopSidebarShell extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: AppTheme.fontFamily,
-                          fontSize: 15,
+                          fontSize: 14.5,
                           fontWeight: FontWeight.w600,
                           color: p.onSurface,
                         ),
@@ -885,7 +920,7 @@ class DesktopSidebarShell extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: AppTheme.fontFamily,
-                          fontSize: 11.5,
+                          fontSize: 11,
                           color: p.onSurfaceVariant,
                         ),
                       ),
@@ -896,10 +931,22 @@ class DesktopSidebarShell extends StatelessWidget {
             ),
             actions: [
               const Center(child: LiquidThemeSwitcher()),
-              const SizedBox(width: 4),
+              const SizedBox(width: 2),
+              if (onChangePassword != null)
+                IconButton(
+                  tooltip: 'Ubah kata sandi',
+                  onPressed: onChangePassword,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.lock_reset_rounded, color: p.onSurface, size: 20),
+                ),
               IconButton(
                 tooltip: 'Keluar',
                 onPressed: onLogout,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                visualDensity: VisualDensity.compact,
                 icon: Icon(Icons.logout_rounded, color: p.error, size: 20),
               ),
               const SizedBox(width: 6),

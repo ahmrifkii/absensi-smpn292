@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/smpn_widgets.dart';
 import '../../models/pengajuan_model.dart';
+import '../auth/change_password_screen.dart';
 
 class VerifikasiFotoScreen extends ConsumerStatefulWidget {
   final String headerTitle;
@@ -313,11 +314,22 @@ class _VerifikasiFotoScreenState extends ConsumerState<VerifikasiFotoScreen> {
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
                     sliver: SliverToBoxAdapter(
-                      child: SecondaryActionButton(
-                        label: 'Keluar',
-                        icon: Icons.logout_rounded,
-                        isDestructive: true,
-                        onPressed: () => ref.read(authProvider.notifier).logout(),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SecondaryActionButton(
+                            label: 'Ubah kata sandi',
+                            icon: Icons.lock_reset_rounded,
+                            onPressed: () => showChangePasswordDialog(context),
+                          ),
+                          const SizedBox(height: 10),
+                          SecondaryActionButton(
+                            label: 'Keluar',
+                            icon: Icons.logout_rounded,
+                            isDestructive: true,
+                            onPressed: () => ref.read(authProvider.notifier).logout(),
+                          ),
+                        ],
                       ),
                     ),
                   )

@@ -83,8 +83,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
       'passwordBaru': passwordBaru,
     }) as Map<String, dynamic>;
     await ApiClient.instance.saveToken(data['accessToken'] as String);
-    final me = await ApiClient.instance.get('/auth/me') as Map<String, dynamic>;
-    state = AuthState(isInitializing: false, user: UserProfile.fromJson(me));
+    // Hanya muat ulang AuthState bila sedang di alur wajib ganti sandi pertama,
+    // agar perubahan sukarela dari profil/sidebar tidak me-reset tab aktif di GoRouter.
+    if (state.user?.mustChangePassword == true) {
+      final me = await ApiClient.instance.get('/auth/me') as Map<String, dynamic>;
+      state = AuthState(isInitializing: false, user: UserProfile.fromJson(me));
+    }
   }
 
   Future<void> login(String username, String password) async {

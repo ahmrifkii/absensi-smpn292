@@ -10,5 +10,5 @@ class AppConfig {
   );
 
   static const String appTitle = 'MyAbsensi 292';
-  static const String currentVersion = '1.2.2';
+  static const String currentVersion = '1.2.3';
 }

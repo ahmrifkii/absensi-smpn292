@@ -94,6 +94,10 @@ dynamic handlePreviewRequest(
     return previewUserForRole('OPERATOR');
   }
 
+  if (path == '/auth/change-password') {
+    return {'accessToken': 'preview-token-updated', 'mustChangePassword': false};
+  }
+
   if (path == '/auth/logout') {
     return {'ok': true};
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/widgets/smpn_widgets.dart';
+import '../auth/change_password_screen.dart';
 import 'lokasi_gps_screen.dart';
 import 'master_data_screen.dart';
 import 'monitoring_sekolah_screen.dart';
@@ -60,6 +61,7 @@ class _OperatorShellState extends ConsumerState<OperatorShell> {
       menuIcons: items.map((e) => e.icon).toList(),
       activeIndex: activeIndex,
       onSelect: (v) => setState(() => _index = v),
+      onChangePassword: () => showChangePasswordDialog(context),
       onLogout: () => ref.read(authProvider.notifier).logout(),
       body: items[activeIndex].page,
     );
